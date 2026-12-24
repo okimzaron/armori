@@ -85,7 +85,7 @@ await chip("Slowed + Reverb");
 await click('button[title="Next"]');
 await sleep(500);
 sound = await listen();
-check("the next song starts slowed right away", near(sound.loudestHz, SHORT * 0.82), sound);
+check("the next song starts slowed right away", near(sound.loudestHz, SHORT * 0.9), sound);
 if (shotPath) writeFileSync(shotPath, await page.screenshot());
 await click(".icon.big");
 await sleep(400);

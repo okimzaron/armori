@@ -18,6 +18,8 @@ use library::{LibraryState, LocalTrack, Playlist};
 use media_keys::{MediaKeys, NowPlaying};
 use serde::{Deserialize, Serialize};
 use tauri::{
+    image::Image,
+    include_image,
     http,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -32,7 +34,9 @@ pub(crate) const SHELL: &str = "shell";
 const YTM: &str = "ytm";
 const FULL_SIZE: LogicalSize<f64> = LogicalSize::new(1040.0, 700.0);
 const FULL_MIN_SIZE: LogicalSize<f64> = LogicalSize::new(760.0, 480.0);
-const COMPACT_SIZE: LogicalSize<f64> = LogicalSize::new(380.0, 140.0);
+const COMPACT_SIZE: LogicalSize<f64> = LogicalSize::new(380.0, 140.0); // also the smallest it can be
+const FULL_WINDOW_FILE: &str = "window.json";
+const COMPACT_WINDOW_FILE: &str = "small_window.json";
 const BACKGROUND: Color = Color(15, 15, 18, 255);
 
 // Both pages share one browser engine, which saves memory. That only works when
@@ -46,7 +50,7 @@ struct App {
     data_dir: PathBuf,
     library: Mutex<LibraryState>,
     media_keys: Mutex<Option<MediaKeys>>,
-    full_window: Mutex<Option<SavedWindow>>, // set while the mini-player is on
+    full_window: Mutex<Option<SavedWindow>>, // set while the small player is on
 }
 
 impl App {
@@ -189,6 +193,14 @@ impl SavedWindow {
         Ok(Self { x: position.x, y: position.y, width: size.width, height: size.height, maximized: window.is_maximized()? })
     }
 
+    fn load(file: &Path) -> Option<Self> {
+        serde_json::from_slice(&fs::read(file).ok()?).ok()
+    }
+
+    fn save(&self, file: &Path) {
+        let _ = fs::write(file, serde_json::to_vec(self).unwrap_or_default());
+    }
+
     fn restore(&self, window: &Window) -> tauri::Result<()> {
         // Skip the position when that screen is no longer connected.
         let visible = window.available_monitors()?.iter().any(|monitor| {
@@ -207,19 +219,24 @@ impl SavedWindow {
     }
 }
 
+/// Switches between the full window and the small player. Each one comes back
+/// with the size and place the user gave it.
 #[tauri::command]
 fn set_compact(window: Window, app: State<App>, compact: bool, on_top: bool) -> tauri::Result<()> {
     let mut full_window = app.full_window.lock().unwrap();
+    let compact_file = app.data_dir.join(COMPACT_WINDOW_FILE);
     if compact && full_window.is_none() {
         *full_window = Some(SavedWindow::of(&window)?);
         window.unmaximize()?;
         window.set_min_size(Some(COMPACT_SIZE))?;
         window.set_size(COMPACT_SIZE)?;
-        window.set_resizable(false)?;
         window.set_maximizable(false)?;
+        if let Some(saved) = SavedWindow::load(&compact_file) {
+            saved.restore(&window)?;
+        }
     } else if !compact {
         if let Some(saved) = full_window.take() {
-            window.set_resizable(true)?;
+            SavedWindow::of(&window)?.save(&compact_file);
             window.set_maximizable(true)?;
             window.set_min_size(Some(FULL_MIN_SIZE))?;
             saved.restore(&window)?;
@@ -249,11 +266,6 @@ fn cover_file(app: &App, track_id: &str) -> Option<PathBuf> {
     Some(file)
 }
 
-#[tauri::command]
-fn hide_to_tray(window: Window) -> tauri::Result<()> {
-    window.hide()
-}
-
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_window("main") {
         let _ = window.show();
@@ -264,14 +276,29 @@ fn show_window(app: &AppHandle) {
 
 fn save_window(window: &Window) {
     let app = window.state::<App>();
-    // With the mini-player open, remember the full window instead.
-    let saved = app.full_window.lock().unwrap().or_else(|| SavedWindow::of(window).ok());
-    if let (Some(saved), false) = (saved, window.is_minimized().unwrap_or(false)) {
-        let _ = fs::write(app.data_dir.join("window.json"), serde_json::to_vec(&saved).unwrap_or_default());
+    let full_window = *app.full_window.lock().unwrap();
+    if let Some(full) = full_window {
+        full.save(&app.data_dir.join(FULL_WINDOW_FILE));
+    }
+    if window.is_minimized().unwrap_or(false) {
+        return; // A minimized window has no useful size.
+    }
+    if let Ok(now) = SavedWindow::of(window) {
+        now.save(&app.data_dir.join(if full_window.is_some() { COMPACT_WINDOW_FILE } else { FULL_WINDOW_FILE }));
     }
 }
 
-fn add_tray(app: &tauri::App) -> tauri::Result<()> {
+/// The logo for the title bar and the tray. The 16 px picture is drawn for
+/// screens at 100%. Bigger scales look sharper with the 32 px one.
+fn small_icon(window: &Window) -> Image<'static> {
+    if window.scale_factor().unwrap_or(1.0) > 1.0 {
+        include_image!("icons/32x32.png")
+    } else {
+        include_image!("icons/16x16.png")
+    }
+}
+
+fn add_tray(app: &tauri::App, icon: Image<'static>) -> tauri::Result<()> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
     let menu = Menu::with_items(
         app,
@@ -284,8 +311,8 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
         ],
     )?;
     TrayIconBuilder::new()
-        .icon(app.default_window_icon().expect("the app has an icon").clone())
-        .tooltip("YT Music Player")
+        .icon(icon)
+        .tooltip("Armori")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -315,12 +342,12 @@ fn add_tray(app: &tauri::App) -> tauri::Result<()> {
 
 fn open_window(app: &tauri::App, data_dir: &Path) -> tauri::Result<Window> {
     let window = WindowBuilder::new(app, "main")
-        .title("YT Music Player")
+        .title("Armori")
         .inner_size(FULL_SIZE.width, FULL_SIZE.height)
         .min_inner_size(FULL_MIN_SIZE.width, FULL_MIN_SIZE.height)
         .background_color(BACKGROUND)
         .build()?;
-    if let Some(saved) = fs::read(data_dir.join("window.json")).ok().and_then(|b| serde_json::from_slice::<SavedWindow>(&b).ok()) {
+    if let Some(saved) = SavedWindow::load(&data_dir.join(FULL_WINDOW_FILE)) {
         let _ = saved.restore(&window);
     }
 
@@ -384,8 +411,7 @@ pub fn run() {
             ytm_transport,
             set_ytm_area,
             set_compact,
-            now_playing,
-            hide_to_tray
+            now_playing
         ])
         .setup(|app| {
             // Tests set YTM_PLAYER_DATA_DIR, so they never touch the real library or sign-in.
@@ -402,12 +428,17 @@ pub fn run() {
             });
             let window = open_window(app, &data_dir)?;
             *app.state::<App>().media_keys.lock().unwrap() = MediaKeys::new(&window);
-            add_tray(app)?;
+            let icon = small_icon(&window);
+            window.set_icon(icon.clone())?;
+            add_tray(app, icon)?;
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { .. } = event {
+            // The X only hides the window. "Quit" in the tray menu closes the app.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
                 save_window(window);
+                let _ = window.hide();
             }
         })
         .run(tauri::generate_context!())

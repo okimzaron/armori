@@ -2,10 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { RepeatMode } from "./audio/blend.ts";
 import { clampFxState, type FxState } from "./audio/fx.ts";
+import { matchRoomPreset, ROOM_PRESETS } from "./audio/presets.ts";
 import { LocalPlayer, type LocalTrack } from "./audio/localPlayer.ts";
 import { Handoff, YtmController, type Source } from "./audio/ytmController.ts";
 import { loadSettings, saveSettings } from "./settings.ts";
-import { byId } from "./ui/dom.ts";
+import { byId, setIcon } from "./ui/dom.ts";
 import { FxPanel } from "./ui/fxPanel.ts";
 import { LocalView, type LibraryState } from "./ui/localView.ts";
 import { PlayerBar, type BarSong } from "./ui/playerBar.ts";
@@ -121,11 +122,18 @@ function changeFx(change: Partial<FxState>): void {
   saveSettings(settings);
 }
 
+/** One tap turns Slowed + Reverb on, and one more turns it off. */
+function toggleSlowed(): void {
+  const on = matchRoomPreset(settings.fx) === "Slowed + Reverb";
+  changeFx(ROOM_PRESETS[on ? "Off" : "Slowed + Reverb"]);
+}
+
 function showFx(): void {
   const limited = ytm.state.fxMode === "blocked";
   fxPanel.show(settings.fx);
   fxPanel.showYtmLimit(limited);
   bar.showFx(settings.fx, limited && handoff.active !== "local");
+  byId("slow-button").setAttribute("aria-pressed", String(matchRoomPreset(settings.fx) === "Slowed + Reverb"));
 }
 
 // ---- Screen parts
@@ -150,7 +158,8 @@ const bar = new PlayerBar(byId("bar"), {
   },
   onFx: changeFx,
   onOpenFx: () => setFxOpen(!settings.fxOpen),
-  onExpand: () => void setCompact(false),
+  onSlowed: toggleSlowed,
+  onPopIn: () => void setCompact(false),
   onPin: () => {
     settings.compactOnTop = !settings.compactOnTop;
     applyModes();
@@ -243,8 +252,9 @@ async function setCompact(on: boolean): Promise<void> {
 byId("tab-ytm").onclick = () => showTab("ytm");
 byId("tab-local").onclick = () => showTab("local");
 byId("fx-button").onclick = () => setFxOpen(!settings.fxOpen);
-byId("compact-button").onclick = () => void setCompact(true);
-byId("tray-button").onclick = () => void call("hide_to_tray");
+byId("slow-button").onclick = toggleSlowed;
+setIcon(byId("pop-out"), "popOut");
+byId("pop-out").onclick = () => void setCompact(true);
 new ResizeObserver(placeYtm).observe(byId("ytm-view"));
 
 addEventListener("keydown", (event) => {

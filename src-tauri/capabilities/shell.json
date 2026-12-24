@@ -14,7 +14,6 @@
     "allow-ytm-transport",
     "allow-set-ytm-area",
     "allow-set-compact",
-    "allow-now-playing",
-    "allow-hide-to-tray"
+    "allow-now-playing"
   ]
 }

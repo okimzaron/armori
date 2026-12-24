@@ -50,16 +50,29 @@ export function pickNextIndex(
   return null;
 }
 
+const MAX_FADE_IN_SEC = 1.5;
+
 /**
- * YouTube Music plays one stream at a time, so Blend there is a radio fade:
- * down at the end of a song, up at the start of the next one.
- * Returns the volume from 0 to 1 for this moment in the song.
+ * YouTube Music plays one stream at a time, so two songs cannot overlap there.
+ * Blend works like a DJ's echo-out instead: the song plays to its real end at
+ * full volume, its last seconds are also sent into an echo, and that echo
+ * rings on while the next song fades in under it.
+ * Returns, from 0 to 1 for this moment in the song: how loud the song is, and
+ * how much of it goes into the echo.
  */
-export function radioFadeLevel(currentTime: number, duration: number, speed: number, fadeSec: number): number {
-  const fade = computeCrossfadeWindow(duration / speed, fadeSec);
-  if (fade <= 0) return 1;
+export function echoOutLevels(
+  currentTime: number,
+  duration: number,
+  speed: number,
+  blendSec: number,
+): { song: number; echo: number } {
+  const window = computeCrossfadeWindow(duration / speed, blendSec);
+  if (window <= 0) return { song: 1, echo: 0 };
+  const share = (seconds: number, of: number) => Math.min(1, Math.max(0, seconds / of));
   const sinceStart = currentTime / speed;
   const untilEnd = (duration - currentTime) / speed;
-  const progress = Math.min(1, Math.max(0, Math.min(sinceStart, untilEnd) / fade));
-  return Math.sin((progress * Math.PI) / 2);
+  return {
+    song: Math.sin((share(sinceStart, Math.min(window, MAX_FADE_IN_SEC)) * Math.PI) / 2),
+    echo: 1 - share(untilEnd, window),
+  };
 }

@@ -48,9 +48,9 @@ export function clampFxState(input: unknown): FxState {
   };
 }
 
-/** Speed and Blend work without Web Audio. The EQ, preamp and reverb need it. */
+/** Speed works without Web Audio. The EQ, preamp, reverb and Blend's echo need it. */
 export function needsWebAudio(fx: FxState): boolean {
-  return fx.preampDb !== 0 || fx.reverbMix > 0 || fx.eqDb.some((db) => db !== 0);
+  return fx.preampDb !== 0 || fx.reverbMix > 0 || activeBlendSec(fx) > 0 || fx.eqDb.some((db) => db !== 0);
 }
 
 /** The Blend length in use: 0 when Blend is off. */

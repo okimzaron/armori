@@ -15,7 +15,7 @@ function Wait-Result($operation, $type) {
 $managerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
 $songType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
 $manager = Wait-Result ($managerType::RequestAsync()) $managerType
-$session = $manager.GetSessions() | Where-Object { $_.SourceAppUserModelId -match "youtube-music-player" } | Select-Object -First 1
+$session = $manager.GetSessions() | Where-Object { $_.SourceAppUserModelId -match "armori" } | Select-Object -First 1
 if (-not $session) {
     "not found; Windows lists: " + (($manager.GetSessions() | ForEach-Object SourceAppUserModelId) -join ", ")
     exit 1

@@ -1,6 +1,6 @@
 import type { RepeatMode } from "../audio/blend.ts";
 import { activeBlendSec, needsWebAudio, type FxState } from "../audio/fx.ts";
-import { matchRoomPreset, ROOM_PRESETS } from "../audio/presets.ts";
+import { matchRoomPreset } from "../audio/presets.ts";
 import type { Source } from "../audio/ytmController.ts";
 import { fillSlider, formatTime, make, setIcon } from "./dom.ts";
 
@@ -23,7 +23,8 @@ interface PlayerBarOptions {
   onRepeat: () => void;
   onFx: (change: Partial<FxState>) => void;
   onOpenFx: () => void;
-  onExpand: () => void;
+  onSlowed: () => void;
+  onPopIn: () => void;
   onPin: () => void;
 }
 
@@ -49,12 +50,12 @@ export class PlayerBar {
   private readonly elapsed = make("time");
   private readonly seek = make("input", { type: "range", min: "0", max: "0", step: "0.5", ariaLabel: "Position in the song" });
   private readonly total = make("time");
-  private readonly fxBadge = make("button", { className: "fx-badge", title: "Open the effects" });
+  private readonly fxBadge = make("button", { className: "fx-badge", title: "Open the EQ" });
   private readonly volume = make("input", { type: "range", min: "0", max: "1", step: "0.01", ariaLabel: "Volume" });
   private readonly slowChip = make("button", { className: "chip" }, "Slowed + Reverb");
   private readonly blendChip = make("button", { className: "chip" }, "Blend");
   private readonly pin = make("button", { className: "chip", title: "Keep on top of other windows" }, "On top");
-  private readonly expand = make("button", { className: "chip", title: "Back to the full window" }, "Expand");
+  private readonly popIn = make("button", { className: "icon pop-in", title: "Pop back in to the full window", ariaLabel: "Pop back in to the full window" });
   private seeking = false;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -73,12 +74,10 @@ export class PlayerBar {
     this.toggle.onclick = () => options.onCommand("toggle");
     this.next.onclick = () => options.onCommand("next");
     this.fxBadge.onclick = options.onOpenFx;
-    this.expand.onclick = options.onExpand;
+    setIcon(this.popIn, "popIn");
+    this.popIn.onclick = options.onPopIn;
     this.pin.onclick = options.onPin;
-    this.slowChip.onclick = () => {
-      const on = this.slowChip.getAttribute("aria-pressed") === "true";
-      options.onFx({ ...ROOM_PRESETS[on ? "Off" : "Slowed + Reverb"] });
-    };
+    this.slowChip.onclick = options.onSlowed;
     this.blendChip.onclick = () => options.onFx({ blendEnabled: this.blendChip.getAttribute("aria-pressed") !== "true" });
 
     // While the knob is held, the song must not pull it away.
@@ -106,7 +105,7 @@ export class PlayerBar {
         make("div", { className: "progress" }, this.elapsed, this.seek, this.total),
       ),
       make("div", { className: "right" }, this.fxBadge, speaker, this.volume),
-      make("div", { className: "compact-tools" }, this.slowChip, this.blendChip, this.pin, this.expand),
+      make("div", { className: "compact-tools" }, this.slowChip, this.blendChip, this.pin, this.popIn),
     );
   }
 

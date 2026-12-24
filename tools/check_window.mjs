@@ -12,22 +12,29 @@ await shell.eval(`document.getElementById("tab-ytm").click()`);
 await sleep(500);
 const full = await size(shell);
 const ytmSize = await size(ytm);
-await shell.eval(`document.getElementById("compact-button").click()`);
+await shell.eval(`document.getElementById("pop-out").click()`);
 await sleep(800);
 const small = await size(shell);
-check("compact mode is small", Math.abs(small[0] - 380) <= 2 && Math.abs(small[1] - 140) <= 2, small);
-const outside = await shell.eval(`[...document.querySelectorAll("footer button, footer input, footer strong")].filter((e) => e.offsetParent)
+check("the small player opens", small[0] < full[0] && small[1] < full[1] && small[0] >= 378 && small[1] >= 138, small);
+const outside = () => shell.eval(`[...document.querySelectorAll("footer button, footer input, footer strong")].filter((e) => e.offsetParent)
   .filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1; }).map((e) => e.textContent || e.className)`);
-check("everything fits in it", outside.length === 0, outside);
-if (shotPath) writeFileSync(shotPath, await shell.screenshot());
-await shell.eval(`[...document.querySelectorAll(".compact-tools .chip")].at(-1).click()`);
+for (const [width, height] of [[380, 140], [700, 160], [380, 420], [900, 700]]) {
+  await shell.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  await sleep(300);
+  const out = await outside();
+  check(`everything fits at ${width} x ${height}`, out.length === 0, out);
+  if (shotPath) writeFileSync(shotPath.replace(".png", `-${width}x${height}.png`), await shell.screenshot());
+}
+await shell.send("Emulation.clearDeviceMetricsOverride");
+await sleep(300);
+await shell.eval(`document.querySelector(".pop-in").click()`);
 await sleep(1000);
-check("expand brings the old size back", String(await size(shell)) === String(full) && String(await size(ytm)) === String(ytmSize), [full, await size(shell), ytmSize, await size(ytm)]);
+check("pop in brings the old size back", String(await size(shell)) === String(full) && String(await size(ytm)) === String(ytmSize), [full, await size(shell), ytmSize, await size(ytm)]);
 
 const wide = (await size(ytm))[0];
 await shell.eval(`document.getElementById("fx-button").click()`);
 await sleep(600);
-check("the YouTube page makes room for the FX panel", Math.abs(Math.abs((await size(ytm))[0] - wide) - 320) <= 2, [wide, await size(ytm)]);
+check("the YouTube page makes room for the EQ panel", Math.abs(Math.abs((await size(ytm))[0] - wide) - 320) <= 2, [wide, await size(ytm)]);
 
 await ytm.eval(`document.querySelector('a[href*="accounts.google.com"], ytmusic-guide-signin-promo-renderer a, .sign-in-link').click()`);
 await sleep(5000);

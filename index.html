@@ -2,18 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>YT Music Player</title>
+    <title>Armori</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
     <header>
+      <img src="/logo-32.png" srcset="/logo-48.png 1.5x, /logo-64.png 2x" alt="Armori" />
       <nav role="tablist" aria-label="Music source">
         <button id="tab-ytm" role="tab" aria-controls="ytm-view">YouTube Music</button>
         <button id="tab-local" role="tab" aria-controls="local-view">Local Music</button>
       </nav>
-      <button id="fx-button" aria-expanded="false" aria-controls="fx-panel">FX</button>
-      <button id="compact-button" title="Small player">Compact</button>
-      <button id="tray-button" title="Hide the window. Music keeps playing, and the icon by the clock brings it back.">To tray</button>
+      <button id="slow-button" class="chip" title="Slightly slower and deeper, with reverb">Slowed + Reverb</button>
+      <button id="fx-button" aria-expanded="false" aria-controls="fx-panel" title="Equalizer, speed, reverb and Blend">EQ</button>
+      <button id="pop-out" class="icon" title="Pop out the small player" aria-label="Pop out the small player"></button>
     </header>
 
     <main>
@@ -49,7 +50,7 @@
         </div>
       </section>
 
-      <aside id="fx-panel" aria-label="Sound effects" hidden></aside>
+      <aside id="fx-panel" aria-label="EQ and effects" hidden></aside>
     </main>
 
     <footer id="bar"></footer>

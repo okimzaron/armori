@@ -11,13 +11,13 @@ interface FxPanelOptions {
   onPresetsChange: () => void;
 }
 
-/** The FX drawer: equalizer, Slow + Reverb, and Blend. */
+/** The EQ drawer: equalizer, Slow + Reverb, and Blend. */
 export class FxPanel {
   private readonly updates: ((fx: FxState) => void)[] = [];
   private readonly ytmNote = make(
     "p",
     { className: "note", hidden: true },
-    "YTM EQ limited by stream permissions. Speed and Blend still work there.",
+    "YTM EQ limited by stream permissions. Speed still works there.",
   );
   private readonly options: FxPanelOptions;
   private fx = DEFAULT_FX;
@@ -137,7 +137,7 @@ export class FxPanel {
     const on = this.makeSwitch("Blend songs together", (fx) => fx.blendEnabled, (blendEnabled) => onChange({ blendEnabled }));
     const length = makeSlider({ label: "Length", min: 0, max: 12, step: 0.5, show: (v) => `${v} s`, onInput: (blendSec) => onChange({ blendSec }) });
     this.updates.push((fx) => length.set(fx.blendSec));
-    const hint = make("p", { className: "hint" }, "Local songs overlap. YouTube Music fades out and in, up to 4 seconds.");
+    const hint = make("p", { className: "hint" }, "Local songs overlap. On YouTube Music a song plays to its end and echoes over the start of the next one.");
     return make("section", {}, make("h2", {}, "Blend"), on, length.row, hint);
   }
 

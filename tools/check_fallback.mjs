@@ -28,6 +28,6 @@ for (let i = 0; i < 90; i++) {
 check("the effects were in use first", sawEffects, state);
 check("after silence the page reloads and plays without them", state?.blocked === "1" && !state.used && state.paused === false, state);
 check("on the same song", state?.url.includes("dQw4w9WgXcQ"), state?.url);
-check("the FX panel says so", await shell.eval(`!document.querySelector(".note").hidden`));
+check("the EQ panel says so", await shell.eval(`!document.querySelector(".note").hidden`));
 await ytm.eval(`document.querySelector("video").pause(); sessionStorage.removeItem("player-bridge-webaudio-blocked")`);
 finish();

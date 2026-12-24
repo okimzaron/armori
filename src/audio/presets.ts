@@ -17,7 +17,7 @@ export const EQ_PRESETS: Record<string, EqPreset> = {
 
 export const ROOM_PRESETS: Record<string, RoomPreset> = {
   Off: { speed: 1, linkPitch: true, reverbMix: 0, reverbDecaySec: 2 },
-  "Slowed + Reverb": { speed: 0.82, linkPitch: true, reverbMix: 0.32, reverbDecaySec: 3 },
+  "Slowed + Reverb": { speed: 0.9, linkPitch: true, reverbMix: 0.32, reverbDecaySec: 3 },
   "Warm Room": { speed: 1, linkPitch: true, reverbMix: 0.2, reverbDecaySec: 1.2 },
   "Midnight Hall": { speed: 0.9, linkPitch: true, reverbMix: 0.45, reverbDecaySec: 5 },
 };

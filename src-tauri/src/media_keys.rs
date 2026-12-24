@@ -40,8 +40,8 @@ pub struct MediaKeys {
 impl MediaKeys {
     pub fn new(window: &Window) -> Option<Self> {
         let mut controls = MediaControls::new(PlatformConfig {
-            display_name: "YT Music Player",
-            dbus_name: "yt_music_player",
+            display_name: "Armori",
+            dbus_name: "armori",
             hwnd: Some(window.hwnd().ok()?.0),
         })
         .ok()?;

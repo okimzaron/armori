@@ -4,10 +4,10 @@
 //
 // Vite packs this file into src-tauri/bridge/ytm_bridge.js.
 
-import { radioFadeLevel } from "../audio/blend.ts";
+import { echoOutLevels } from "../audio/blend.ts";
 import { activeBlendSec, applySpeed, clampFxState, DEFAULT_FX, needsWebAudio, type FxState } from "../audio/fx.ts";
 import { AudioRack } from "../audio/rack.ts";
-import { LatePlayGuard, SilenceWatch } from "./guards.ts";
+import { LatePlayGuard, QuietEnding, SilenceWatch } from "./guards.ts";
 import type { YtmAction, YtmState } from "./messages.ts";
 
 /** The parts of YouTube's own player that we use. All may be missing one day. */
@@ -17,6 +17,7 @@ interface YouTubePlayer extends HTMLElement {
   setVolume?(percent: number): void;
   unMute?(): void;
   getVideoData?(): { video_id?: string };
+  getPresentingPlayerType?(): number; // 2 while an ad plays
 }
 
 declare global {
@@ -27,8 +28,8 @@ declare global {
 }
 
 const TICK_MS = 250;
-const FADE_TICK_MS = 50;
-const MAX_RADIO_FADE_SEC = 4;
+const BLEND_TICK_MS = 50;
+const MIN_ECHO_SEC = 3;
 const BLOCKED_KEY = "player-bridge-webaudio-blocked"; // kept until the app closes
 
 function startBridge(): void {
@@ -39,8 +40,10 @@ function startBridge(): void {
 
   const latePlay = new LatePlayGuard();
   const silence = new SilenceWatch();
+  const quietEnding = new QuietEnding();
 
   const player = () => document.querySelector<YouTubePlayer>("#movie_player");
+  const isAd = () => player()?.classList.contains("ad-showing") || player()?.getPresentingPlayerType?.() === 2;
 
   // ---- YouTube Music tells the browser what "next" and "previous" do. Listen in.
 
@@ -72,6 +75,7 @@ function startBridge(): void {
         const ctx = new AudioContext({ latencyHint: "playback" });
         rack = new AudioRack(ctx);
         rack.applyFx(fx);
+        prepareEcho();
         analyser = new AnalyserNode(ctx, { fftSize: 2048 });
       }
       const source = rack.ctx.createMediaElementSource(video);
@@ -86,14 +90,23 @@ function startBridge(): void {
     }
   }
 
-  /** Never leave a song muted: when only silence comes through, drop the effects chain. */
-  function checkForSilence(): void {
+  /** Listens to the song on its way into the effects chain. */
+  function checkSound(): void {
     if (!video || !analyser || !connected.has(video)) return;
     const shouldBeHeard = !video.paused && !video.muted && video.volume > 0.02 && video.readyState > 2;
     if (!shouldBeHeard) return;
     const samples = new Float32Array(analyser.fftSize);
     analyser.getFloatTimeDomainData(samples);
-    if (!silence.check(samples, TICK_MS)) return;
+    if (silence.check(samples, TICK_MS)) dropEffects();
+
+    // With Blend on, do not wait through the silence after a fade-out.
+    const secondsLeft = (video.duration - video.currentTime) / fx.speed;
+    const over = quietEnding.check(samples, video.volume, TICK_MS, secondsLeft, activeBlendSec(fx));
+    if (over && !isAd() && secondsLeft > 0.5) video.currentTime = video.duration - 0.1;
+  }
+
+  /** Never leave a song muted: when only silence comes through, play it without the effects chain. */
+  function dropEffects(): void {
     // A connected player cannot be disconnected again, so the page has to reload.
     sessionStorage.setItem(BLOCKED_KEY, "1");
     const song = player()?.getVideoData?.().video_id;
@@ -103,18 +116,25 @@ function startBridge(): void {
     else location.reload();
   }
 
-  // ---- Volume: the page's own volume times the radio fade
+  // ---- Volume: the page's own volume times the fade-in of Blend
 
   let pageVolume = 1;
   let volumeWeSet = -1;
 
-  function applyFade(): void {
+  function prepareEcho(): void {
+    const blendSec = activeBlendSec(fx);
+    if (blendSec > 0) rack?.setEchoLength(Math.max(MIN_ECHO_SEC, blendSec));
+  }
+
+  function applyBlend(): void {
     if (!video) return;
     if (Math.abs(video.volume - volumeWeSet) > 0.0001) pageVolume = video.volume; // changed by the page
-    const fadeSec = Math.min(activeBlendSec(fx), MAX_RADIO_FADE_SEC);
-    const wanted = pageVolume * radioFadeLevel(video.currentTime, video.duration, fx.speed, fadeSec);
+    const blendSec = isAd() ? 0 : activeBlendSec(fx);
+    const { song, echo } = echoOutLevels(video.currentTime, video.duration, fx.speed, blendSec);
+    const wanted = pageVolume * song;
     if (Math.abs(video.volume - wanted) > 0.0001) video.volume = wanted;
     volumeWeSet = video.volume;
+    rack?.sendToEcho(echo);
   }
 
   function applyVolume(): void {
@@ -166,11 +186,12 @@ function startBridge(): void {
     });
     found.addEventListener("loadedmetadata", () => {
       silence.newSong();
+      quietEnding.newSong();
       applySpeed(found, fx); // YouTube goes back to normal speed on every song.
-      applyFade();
+      applyBlend();
     });
     found.addEventListener("ratechange", () => applySpeed(found, fx));
-    found.addEventListener("timeupdate", applyFade); // also comes on time while the tab is hidden
+    found.addEventListener("timeupdate", applyBlend); // also comes on time while the tab is hidden
     for (const event of ["pause", "ended", "seeked"]) found.addEventListener(event, () => report());
     applySpeed(found, fx);
   }
@@ -212,9 +233,10 @@ function startBridge(): void {
     fx: (value) => {
       fx = clampFxState(value);
       rack?.applyFx(fx);
+      prepareEcho();
       connectRack();
       if (video) applySpeed(video, fx);
-      applyFade();
+      applyBlend();
       report();
     },
   };
@@ -232,12 +254,12 @@ function startBridge(): void {
     followVideo();
     connectRack();
     applyVolume();
-    checkForSilence();
+    checkSound();
     report();
   }, TICK_MS);
   setInterval(() => {
-    if (activeBlendSec(fx) > 0 && video?.paused === false) applyFade();
-  }, FADE_TICK_MS);
+    if (activeBlendSec(fx) > 0 && video?.paused === false) applyBlend();
+  }, BLEND_TICK_MS);
   report({ ready: true });
 }
 

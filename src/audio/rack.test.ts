@@ -53,15 +53,22 @@ test("built-in presets are complete and inside the slider ranges", () => {
   }
 });
 
+test("the one-tap preset is a slight slow-down with 32% reverb", () => {
+  const { speed, reverbMix, linkPitch } = ROOM_PRESETS["Slowed + Reverb"];
+  assert.deepEqual({ speed, reverbMix, linkPitch }, { speed: 0.9, reverbMix: 0.32, linkPitch: true });
+});
+
 test("matchRoomPreset names the active preset, or nothing after a manual change", () => {
   const fx = { ...DEFAULT_FX, ...ROOM_PRESETS["Slowed + Reverb"] };
   assert.equal(matchRoomPreset(fx), "Slowed + Reverb");
-  assert.equal(matchRoomPreset({ ...fx, speed: 0.9 }), null);
+  assert.equal(matchRoomPreset({ ...fx, speed: 0.8 }), null);
 });
 
-test("needsWebAudio is only true when the EQ, preamp or reverb is in use", () => {
+test("needsWebAudio is only true when the EQ, preamp, reverb or Blend is in use", () => {
   assert.equal(needsWebAudio(DEFAULT_FX), false);
-  assert.equal(needsWebAudio({ ...DEFAULT_FX, speed: 0.8, blendEnabled: true }), false);
+  assert.equal(needsWebAudio({ ...DEFAULT_FX, speed: 0.8 }), false);
+  assert.equal(needsWebAudio({ ...DEFAULT_FX, blendEnabled: true }), true);
+  assert.equal(needsWebAudio({ ...DEFAULT_FX, blendEnabled: true, blendSec: 0 }), false);
   assert.equal(needsWebAudio({ ...DEFAULT_FX, reverbMix: 0.2 }), true);
   assert.equal(needsWebAudio({ ...DEFAULT_FX, preampDb: -3 }), true);
   assert.equal(needsWebAudio({ ...DEFAULT_FX, eqDb: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }), true);

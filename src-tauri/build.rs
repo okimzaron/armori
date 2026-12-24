@@ -11,7 +11,6 @@ const COMMANDS: &[&str] = &[
     "set_ytm_area",
     "set_compact",
     "now_playing",
-    "hide_to_tray",
 ];
 
 fn main() {

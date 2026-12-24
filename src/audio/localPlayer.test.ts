@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildOrder, computeCrossfadeWindow, fadeCurves, pickNextIndex, radioFadeLevel } from "./blend.ts";
+import { buildOrder, computeCrossfadeWindow, fadeCurves, echoOutLevels, pickNextIndex } from "./blend.ts";
 
 test("computeCrossfadeWindow never eats more than 40% of a short song", () => {
   assert.equal(computeCrossfadeWindow(180, 8), 8);
@@ -43,18 +43,22 @@ test("fadeCurves keep the loudness steady through the blend", () => {
   for (let i = 0; i < 65; i++) assert.ok(Math.abs(fadeIn[i] ** 2 + fadeOut[i] ** 2 - 1) < 1e-6);
 });
 
-test("radioFadeLevel is full in the middle and quiet at both ends", () => {
-  assert.equal(radioFadeLevel(90, 180, 1, 4), 1);
-  assert.equal(radioFadeLevel(180, 180, 1, 4), 0);
-  assert.equal(radioFadeLevel(0, 180, 1, 4), 0);
-  const nearEnd = radioFadeLevel(178, 180, 1, 4);
-  assert.ok(nearEnd > 0.6 && nearEnd < 0.8);
-  // At half speed, 2 seconds of song last 4 seconds, so the fade has only begun.
-  assert.equal(radioFadeLevel(178, 180, 0.5, 4), 1);
+test("echoOutLevels keep the song at full volume until its real end", () => {
+  assert.deepEqual(echoOutLevels(90, 180, 1, 6), { song: 1, echo: 0 });
+  assert.deepEqual(echoOutLevels(177, 180, 1, 6), { song: 1, echo: 0.5 });
+  assert.deepEqual(echoOutLevels(180, 180, 1, 6), { song: 1, echo: 1 });
+  // At half speed, 3 seconds of song last 6 seconds, so the echo only begins.
+  assert.deepEqual(echoOutLevels(177, 180, 0.5, 6), { song: 1, echo: 0 });
 });
 
-test("radioFadeLevel stays at full volume when it cannot know the length", () => {
-  assert.equal(radioFadeLevel(5, Infinity, 1, 4), 1);
-  assert.equal(radioFadeLevel(0, Number.NaN, 1, 4), 1);
-  assert.equal(radioFadeLevel(179, 180, 1, 0), 1);
+test("echoOutLevels fade the next song in quickly, without echo", () => {
+  assert.deepEqual(echoOutLevels(0, 180, 1, 6), { song: 0, echo: 0 });
+  assert.ok(echoOutLevels(0.75, 180, 1, 6).song > 0.7);
+  assert.equal(echoOutLevels(1.5, 180, 1, 6).song, 1);
+});
+
+test("echoOutLevels leave the song alone when Blend is off or the length is unknown", () => {
+  assert.deepEqual(echoOutLevels(179, 180, 1, 0), { song: 1, echo: 0 });
+  assert.deepEqual(echoOutLevels(5, Infinity, 1, 6), { song: 1, echo: 0 });
+  assert.deepEqual(echoOutLevels(0, Number.NaN, 1, 6), { song: 1, echo: 0 });
 });

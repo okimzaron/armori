@@ -85,6 +85,7 @@ header {
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
+header img { width: 32px; height: 32px; image-rendering: pixelated; }
 nav { display: flex; height: 100%; margin-right: auto; }
 nav button {
   border-radius: 0;
@@ -174,7 +175,7 @@ main { display: flex; min-height: 0; }
 #track-menu button { display: block; width: 100%; max-width: 260px; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #track-menu button:hover, #track-menu button:focus { background: var(--raised); }
 
-/* ---- FX drawer */
+/* ---- EQ drawer */
 
 #fx-panel {
   width: 320px;
@@ -252,9 +253,9 @@ body[data-source="ytm"] .local-only { visibility: hidden; }
 .fx-badge.limited { color: #ffd08a; }
 .compact-tools { display: none; }
 
-/* ---- Compact mode: the bar is the whole window */
+/* ---- Small player: the bar is the whole window, and the cover grows with it */
 
-body.compact { grid-template-rows: 1fr; }
+body.compact { grid-template-rows: minmax(0, 1fr); }
 body.compact header, body.compact main, body.compact .right, body.compact .local-only { display: none; }
 body.compact footer {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -263,8 +264,19 @@ body.compact footer {
   padding: 8px 10px;
   border: 0;
 }
+body.compact .art { width: clamp(48px, 100vh - 92px, 30vw); height: clamp(48px, 100vh - 92px, 30vw); }
 body.compact .controls { display: contents; }
 body.compact .progress { grid-column: 1 / -1; grid-row: 2; }
-body.compact .compact-tools { display: flex; gap: 6px; grid-column: 1 / -1; }
+body.compact .compact-tools { display: flex; align-items: center; gap: 6px; grid-column: 1 / -1; }
 body.compact .compact-tools .chip { padding: 3px 9px; font-size: 12px; white-space: nowrap; }
-body.compact .compact-tools .chip:last-child { margin-left: auto; }
+.pop-in { width: 26px; height: 26px; margin-left: auto; }
+
+/* Tall enough: a big cover on top, everything else below it. */
+@media (min-height: 260px) {
+  body.compact footer { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 8px; }
+  body.compact .song { flex-direction: column; height: 100%; }
+  body.compact .art { flex: 1; min-height: 0; width: auto; height: auto; max-width: 100%; object-fit: contain; background: none; }
+  body.compact .names { flex: none; max-width: 100%; justify-items: center; }
+  body.compact .title { max-width: 100%; }
+  body.compact .progress { grid-row: auto; }
+}

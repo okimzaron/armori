@@ -36,7 +36,7 @@ const refused = await ytm.eval(`(async () => {
   const id = "89fd9af9f478159f", result = {};
   const tries = { scan_music_folders: { folders: ["C:\\\\"] }, load_library_state: {}, pick_music_folders: {}, save_playlists: { playlists: [] },
     get_track_artwork: { id }, ytm_transport: { action: "pause", value: null }, set_ytm_area: { area: null }, set_compact: { compact: true, onTop: true },
-    now_playing: { song: {} }, hide_to_tray: {}, "plugin:dialog|open": { options: {} }, "plugin:event|listen": { event: "x", target: { kind: "Any" }, handler: 1 },
+    now_playing: { song: {} }, "plugin:dialog|open": { options: {} }, "plugin:event|listen": { event: "x", target: { kind: "Any" }, handler: 1 },
     "plugin:webview|create_webview": {}, "plugin:window|close": {} };
   for (const [name, args] of Object.entries(tries)) result[name] = await __TAURI_INTERNALS__.invoke(name, args).then(() => "ALLOWED", (e) => String(e).slice(0, 60));
   result.audio = await fetch("http://localaudio.localhost/" + id).then((r) => (r.ok ? "ALLOWED" : r.status), String);
@@ -70,7 +70,7 @@ for (let i = 0; i < 8; i++) {
 }
 let v = await video();
 check("EQ and reverb give real sound, not silence", loud.filter((l) => l?.rms > 0.001).length >= 6 && loud[0].engine === "running", loud);
-check("slowed and deeper", v.rate === 0.82 && v.pitch === false, v);
+check("slowed and deeper", v.rate === 0.9 && v.pitch === false, v);
 check("no limit badge", (await bar()).note === false);
 
 await command("seek", 30);
@@ -78,23 +78,24 @@ await sleep(1500);
 v = await video();
 check("seek works", v.t > 29 && v.t < 36, v);
 
-// ---- Radio fade
+// ---- Blend: a song stays at full volume to its end, and the next one follows
 await setBlend(true);
 const full = (await until(async () => { const x = await video(); return !x.paused && x.t > 25 && x; }, 5))?.volume;
-await command("seek", v.duration - 3);
+await command("seek", v.duration - 8);
 const title = (await bar()).title;
 const volumes = [];
-for (let i = 0; i < 22; i++) {
+for (let i = 0, ending = v.duration - 10; i < 40; i++) {
   v = await video();
-  volumes.push(Number(v.volume.toFixed(2)));
-  await sleep(350);
+  if (volumes.length && v.t < ending) break; // the next song or an ad started
+  if (v.t >= ending) volumes.push(Number(v.volume.toFixed(2)));
+  await sleep(250);
 }
-check("the end of the song fades out", Math.min(...volumes) < full * 0.35, { full, volumes });
+check("the song stays at full volume up to its end", volumes.length > 5 && volumes.every((x) => Math.abs(x - full) < 0.05), { full, volumes });
 const next = await until(async () => { const b = await bar(); return b.title !== title && b.playing && b; }, 20);
 check("the next song starts by itself", next !== null, await bar());
 await sleep(5500);
 v = await video();
-check("the next song is back at full volume, still slowed", v.rate === 0.82 && Math.abs(v.volume - full) < 0.25 && v.volume > 0.1, { v, full });
+check("the next song is back at full volume, still slowed", v.rate === 0.9 && Math.abs(v.volume - full) < 0.25 && v.volume > 0.1, { v, full });
 check("and it makes sound", (await ytm.eval("__listen()"))?.rms > 0.0005, await ytm.eval("__listen()"));
 
 // ---- Hand over between the tabs
