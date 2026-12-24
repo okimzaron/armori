@@ -19,9 +19,10 @@ test("a freshly loaded page gets the volume and the effects again", () => {
   const fx = { ...DEFAULT_FX, speed: 0.8 };
   ytm.setVolume(0.5);
   ytm.updateFx(fx);
+  ytm.showEq(true);
   sent.length = 0;
   ytm.receive({ ...ytm.state, ready: true });
-  assert.deepEqual(sent, [["volume", 0.5], ["fx", fx]]);
+  assert.deepEqual(sent, [["volume", 0.5], ["fx", fx], ["tools", { eq: true }]]);
 });
 
 test("only the start of playback triggers the handoff", () => {

@@ -1,4 +1,4 @@
-import type { YtmAction, YtmState } from "../ytm/messages.ts";
+import type { ToolButton, YtmAction, YtmState } from "../ytm/messages.ts";
 import type { FxState } from "./fx.ts";
 
 export type Source = "ytm" | "local";
@@ -13,6 +13,8 @@ const NOTHING: YtmState = {
   currentTime: 0,
   duration: 0,
   fxMode: "direct",
+  tools: "loading",
+  press: "",
 };
 
 /** The bottom bar's remote control for the YouTube Music page. */
@@ -20,9 +22,11 @@ export class YtmController {
   state: YtmState = NOTHING;
   onStateChange: () => void = () => {};
   onStarted: () => void = () => {};
+  onPress: (button: ToolButton) => void = () => {};
   private readonly send: (action: YtmAction, value: unknown) => void;
   private fx: FxState | null = null;
   private volume = 1;
+  private eqOpen = false;
 
   constructor(send: (action: YtmAction, value: unknown) => void) {
     this.send = send;
@@ -35,9 +39,11 @@ export class YtmController {
       // A page that just loaded knows nothing about the user's settings yet.
       this.send("volume", this.volume);
       if (this.fx) this.send("fx", this.fx);
+      this.showEq(this.eqOpen);
     }
     if (state.started) this.onStarted();
     this.onStateChange();
+    if (state.press) this.onPress(state.press);
   }
 
   command(action: "play" | "pause" | "toggle" | "next" | "prev"): void {
@@ -56,6 +62,12 @@ export class YtmController {
   updateFx(fx: FxState): void {
     this.fx = fx;
     this.send("fx", fx);
+  }
+
+  /** Lights up the EQ button in the page. */
+  showEq(open: boolean): void {
+    this.eqOpen = open;
+    this.send("tools", { eq: open });
   }
 }
 

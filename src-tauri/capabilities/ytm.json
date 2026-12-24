@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "ytm-bridge",
-  "description": "The YouTube Music page may only report what is playing. It gets nothing else.",
+  "description": "The YouTube Music page may only report what is playing and which of our buttons in it was pressed. It gets nothing else.",
   "webviews": ["ytm"],
   "local": false,
   "remote": { "urls": ["https://music.youtube.com/*"] },

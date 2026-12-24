@@ -23,6 +23,7 @@ const ICONS = {
   prev: "M18 6v12l-9-6zM6 6h2v12H6z",
   shuffle: "M4 6h3l9 12h4M4 18h3l2.5-3.3M13.5 9.3 16 6h4M18 4l2 2-2 2M18 16l2 2-2 2",
   repeat: "M5 12V9a2 2 0 0 1 2-2h11M16 5l2 2-2 2M19 12v3a2 2 0 0 1-2 2H6M8 19l-2-2 2-2",
+  eq: "M6 4v9M6 17v3M12 4v3M12 11v9M18 4v11M18 19v1M3.5 15h5M9.5 9h5M15.5 17h5",
   volume: "M4 10v4h3l5 4V6l-5 4zM15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11",
   // A window with a small player in its corner. The arrow shows which way the music goes.
   popOut: "M10 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3M14 14h7v5h-7zM7 8.5l4 4M11 9v3.5H7.5",
@@ -30,7 +31,7 @@ const ICONS = {
   leaveFullScreen: "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5",
   popIn: "M10 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3M14 14h7v5h-7zM11 12.5l-4-4M7 12V8.5h3.5",
 } as const;
-const OUTLINED = new Set<string>(["shuffle", "repeat", "popOut", "popIn", "fullScreen", "leaveFullScreen"]);
+const OUTLINED = new Set<string>(["shuffle", "repeat", "eq", "popOut", "popIn", "fullScreen", "leaveFullScreen"]);
 
 export function setIcon(button: HTMLElement, name: keyof typeof ICONS): void {
   if (button.dataset.icon === name) return;

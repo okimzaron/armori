@@ -2,16 +2,18 @@
 
 A small Windows 11 app with two tabs: **YouTube Music** (the real site, with your own sign-in) and **Local Music** (your MP3, FLAC, WAV, M4A and OGG files). One bar at the bottom controls both, and only one of them plays at a time.
 
-It has no telemetry, does not download or save YouTube music, and keeps everything on this computer. The one exception is the online lyrics lookup, which is off until you turn it on.
+It has no telemetry, does not download or save YouTube music, and keeps everything on this computer. It goes online by itself for one thing: to ask GitHub if there is a newer version. The online lyrics lookup is off until you turn it on.
 
 ## Using it
 
+- **The buttons at the top:** on the YouTube tab, **YouTube | Local**, **EQ** and **Pop out** sit in YouTube Music's own bar, next to its search box. On the Local tab they are in Armori's header. If YouTube ever changes its bar and there is no place for them, that header shows on the YouTube tab too.
 - **YouTube Music:** sign in on the page with your Google account. The sign-in stays on this computer.
 - **Local Music:** press **Add folder**. The `...` button on a song has "Play next" and your playlists. Removing a folder or playlist never deletes a file.
 - **EQ:** 10-band EQ, speed, reverb, presets, and Blend (0 to 12 seconds). Changes are heard right away and stay on for every new song. The ready-made **Slowed + Reverb** sound is in there too.
-- **Pop out** (the icon at the top right): a small player that can stay on top of other windows. Drag its edges to make it bigger; it remembers its size. It has its own **EQ** and **Lyrics** buttons. The same kind of icon in it pops back in.
+- **Pop out**: a small player that can stay on top of other windows. Drag its edges to make it bigger; it remembers its size. It has its own **EQ** and **Lyrics** buttons. The same kind of icon in it pops back in.
 - **Full screen:** drag the small player to the screen you want, then press its full screen icon, press F11, or double-click the cover. Esc or F11 goes back. The next pop out fills that same screen again, unless it is unplugged.
 - **Lyrics:** a file with the song's name and the ending `.lrc` next to the song comes first, then the words saved inside the song. If there are none, and for YouTube Music, press **Look up lyrics online**. From then on Armori sends the title and artist of each song you open lyrics for to lrclib.net, a free public site. **Turn off** under the lyrics stops that. When the lyrics have times, the line being sung lights up, and a click on a line plays from there.
+- **Updates:** Armori looks for a new version when it starts and every 4 hours, and downloads it in the background. Press **Update** in the bottom bar to restart into it. If you do not, it goes in when you quit. The menu of the icon by the clock shows which version you have.
 - **X** hides the window while the music goes on. Click the Armori icon by the clock to bring it back (Windows may keep it behind the `^`). To close the app, right-click that icon and choose **Quit**.
 - Media keys and the Windows volume pop-up work for both tabs.
 
@@ -46,15 +48,29 @@ For a native ARM64 version, add the Visual Studio component "MSVC C++ ARM64 buil
 | Path | What it does |
 |---|---|
 | `src/audio/` | The sound: effects chain, Blend, and the two players |
-| `src/ytm/` | The script that runs inside the YouTube Music page |
+| `src/ytm/` | The script that runs inside the YouTube Music page. `tools.ts` is our buttons in its top bar |
 | `src/lyrics/` | Reads lyrics, finds the current line, and the online lookup |
 | `src/ui/`, `src/main.ts` | The screen, and what connects it to the players |
 | `src-tauri/src/library.rs` | Finds songs, reads their tags, saves the library |
 | `src-tauri/src/ytm.rs` | Checks everything that comes from the YouTube page |
 | `src-tauri/src/media_keys.rs` | Media keys and the Windows volume pop-up |
 | `src-tauri/src/places.rs` | Size and place of the window, the small player and full screen |
+| `src-tauri/src/updates.rs` | Finds, checks and installs new versions |
 | `src-tauri/src/lib.rs` | The window, the tray, and the commands |
 | `src-tauri/capabilities/` | What each page may call. The YouTube page may only report what is playing |
+
+## Putting out a new version
+
+1. Change the version: `npm.cmd version 0.5.0 --no-git-tag-version`. It lives in `package.json` only, and the app and the installers take it from there.
+2. Commit and push to `main`.
+
+GitHub does the rest (`.github/workflows/release.yml`): it runs the tests, builds both installers, signs them, and puts them in a new release. Installed copies pick it up within about 4 hours. A push without a new version changes nothing for anybody.
+
+Every update is signed with a private key, and Armori refuses a file with a wrong signature. The key is not in this repository. GitHub has it as the secret `TAURI_SIGNING_PRIVATE_KEY`. **Keep a copy of the key in a safe place:** without it, installed copies can never be updated again, and everybody would have to install by hand once more. Anybody who has it, together with access to the releases, can put software on every computer that has Armori.
+
+Versions before 0.4.0 cannot update themselves.
+
+## Your data
 
 Your library, settings and sign-in are in `%LOCALAPPDATA%\local.ytmusicplayer.desktop`.
 
@@ -77,6 +93,6 @@ node tools/check_local.mjs C:\temp\test-songs     # effects and Blend
 node tools/check_lyrics.mjs                       # lyrics, with one public song on lrclib.net
 node tools/check_lists.mjs C:\temp\test-songs     # playlists, queue, media keys
 node tools/check_ytm.mjs                          # YouTube Music, with public songs
-node tools/check_window.mjs                       # small player, full screen, sign-in page
+node tools/check_window.mjs                       # our buttons on YouTube, small player, full screen, sign-in page
 node tools/check_fallback.mjs                     # a silent YouTube song (run this last)
 ```

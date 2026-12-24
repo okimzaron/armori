@@ -1,4 +1,5 @@
-// Checks the small player and Google's sign-in page in the running app.
+// Checks our buttons in YouTube's top bar, the small player and Google's sign-in
+// page in the running app.
 import { writeFileSync } from "node:fs";
 import { connect, makeChecker, sleep } from "./cdp.mjs";
 
@@ -8,8 +9,44 @@ const shell = await connect("localhost/");
 let ytm = await connect("youtube.com");
 const size = (page) => page.eval("[innerWidth, innerHeight]");
 
+const until = async (test) => {
+  for (let i = 0; i < 40; i++) {
+    if (await test()) return true;
+    await sleep(250);
+  }
+  return false;
+};
+
 await shell.eval(`document.getElementById("tab-ytm").click()`);
+
+// ---- Our buttons in YouTube's own top bar
+const header = () => shell.eval(`document.querySelector("header").offsetHeight > 0`);
+const eqOpen = () => shell.eval(`!document.getElementById("fx-panel").hidden`);
+const tab = () => shell.eval(`document.querySelector('nav [aria-selected="true"]').textContent`);
+const press = (label) =>
+  ytm.eval(`[...document.getElementById("armori-tools").shadowRoot.querySelectorAll("button")].find((b) => (b.ariaLabel ?? b.textContent) === "${label}").click()`);
+check("our buttons are in YouTube's bar, and our own header is gone", (await until(() => ytm.eval(`!!document.getElementById("armori-tools")`))) && (await until(async () => !(await header()))));
+for (const width of [500, 640, 730, 1040, 1920]) {
+  await ytm.send("Emulation.setDeviceMetricsOverride", { width, height: 600, deviceScaleFactor: 1, mobile: false });
+  await sleep(500);
+  const cut = await ytm.eval(`[...document.querySelectorAll("#right-content > *, ytmusic-search-box")].filter((e) => { const r = e.getBoundingClientRect();
+    return r.width && (r.right > document.documentElement.clientWidth + 1 || r.left < 0); }).map((e) => e.id || e.className)`);
+  check(`YouTube's bar has room for them at ${width}`, cut.length === 0, cut);
+}
+await ytm.send("Emulation.clearDeviceMetricsOverride");
 await sleep(500);
+const eqBefore = await eqOpen();
+await press("EQ");
+check("EQ in that bar opens and closes the panel", (await until(async () => (await eqOpen()) !== eqBefore)) && (await press("EQ"), await until(async () => (await eqOpen()) === eqBefore)));
+await press("Local");
+check("Local goes to the local songs, with our own header", (await until(async () => (await tab()) === "Local")) && (await header()));
+await shell.eval(`document.getElementById("tab-ytm").click()`);
+check("and YouTube goes back", (await tab()) === "YouTube" && !(await header()));
+await ytm.eval(`document.getElementById("right-content").id = "gone"; document.getElementById("armori-tools").remove()`);
+check("our header comes back when YouTube's bar is not there", await until(header));
+await ytm.eval(`document.getElementById("gone").id = "right-content"`);
+check("and goes away again", await until(async () => !(await header())));
+
 const full = await size(shell);
 const ytmSize = await size(ytm);
 await shell.eval(`document.getElementById("pop-out").click()`);
@@ -88,7 +125,9 @@ await sleep(5000);
 ytm = await connect("accounts.google", 10000).catch(() => null);
 const signIn = ytm && (await ytm.eval(`({ host: location.host, text: document.body.innerText.slice(0, 200), field: !!document.querySelector("#identifierId"), bridge: typeof window.__playerBridge })`));
 check("Google's sign-in page opens in the tab, without our script", signIn?.field && signIn.bridge === "undefined", signIn);
+check("and has our own header above it", await header());
 await shell.eval(`__TAURI_INTERNALS__.invoke("ytm_transport", { action: "reload", value: null })`);
 await sleep(2500);
 check("reload goes back to YouTube Music", (await connect("music.youtube.com", 8000).catch(() => null)) !== null);
+check("with our buttons in its bar again", await until(async () => !(await header())));
 finish();

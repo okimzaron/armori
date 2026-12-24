@@ -1,6 +1,7 @@
 // Runs inside the YouTube Music page. It reports what is playing, obeys the
-// bottom bar, and adds the effects to the page's own player. It never touches
-// the user's account, and never saves or copies any music.
+// bottom bar, adds the effects to the page's own player, and puts our buttons in
+// the page's top bar. It never touches the user's account, and never saves or
+// copies any music.
 //
 // Vite packs this file into src-tauri/bridge/ytm_bridge.js.
 
@@ -8,7 +9,8 @@ import { echoOutLevels } from "../audio/blend.ts";
 import { activeBlendSec, applySpeed, clampFxState, DEFAULT_FX, needsWebAudio, type FxState } from "../audio/fx.ts";
 import { AudioRack } from "../audio/rack.ts";
 import { LatePlayGuard, QuietEnding, SilenceWatch } from "./guards.ts";
-import type { YtmAction, YtmState } from "./messages.ts";
+import type { ToolButton, YtmAction, YtmState } from "./messages.ts";
+import { BarTools } from "./tools.ts";
 
 /** The parts of YouTube's own player that we use. All may be missing one day. */
 interface YouTubePlayer extends HTMLElement {
@@ -41,6 +43,7 @@ function startBridge(): void {
   const latePlay = new LatePlayGuard();
   const silence = new SilenceWatch();
   const quietEnding = new QuietEnding();
+  const tools = new BarTools((button) => report({ press: button }));
 
   const player = () => document.querySelector<YouTubePlayer>("#movie_player");
   const isAd = () => player()?.classList.contains("ad-showing") || player()?.getPresentingPlayerType?.() === 2;
@@ -147,7 +150,7 @@ function startBridge(): void {
 
   // ---- Reports to the bottom bar
 
-  function report(edge: { ready?: boolean; started?: boolean } = {}): void {
+  function report(edge: { ready?: boolean; started?: boolean; press?: ToolButton } = {}): void {
     const song = navigator.mediaSession.metadata;
     const state: YtmState = {
       ready: edge.ready ?? false,
@@ -159,9 +162,11 @@ function startBridge(): void {
       currentTime: Math.round((video?.currentTime ?? 0) * 2) / 2,
       duration: Number.isFinite(video?.duration) ? video!.duration : 0,
       fxMode: isBlocked() ? "blocked" : video && connected.has(video) ? "webaudio" : "direct",
+      tools: tools.place(),
+      press: edge.press ?? "",
     };
     const text = JSON.stringify(state);
-    if (text === lastReport) return;
+    if (text === lastReport && !edge.press) return;
     lastReport = text;
     window.__TAURI_INTERNALS__?.invoke("ytm_state", { state }).catch(() => {});
   }
@@ -245,6 +250,7 @@ function startBridge(): void {
       applyBlend();
       report();
     },
+    tools: (value) => tools.showEq((value as { eq?: unknown } | null)?.eq === true),
   };
   window.__playerBridge = (action, value) => actions[action]?.(value);
 

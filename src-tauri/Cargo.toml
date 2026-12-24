@@ -1,6 +1,6 @@
 [package]
 name = "armori"
-version = "0.3.0"
+version = "0.0.0" # not used: the version of the app is in package.json
 description = "Small Windows player for YouTube Music and local files"
 edition = "2021"
 
@@ -20,6 +20,7 @@ lofty = "0.26.0"
 walkdir = "3.1.1"
 souvlaki = "0.9.3"
 base64 = "0.22"
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -37,7 +37,7 @@ const refused = await ytm.eval(`(async () => {
   const tries = { scan_music_folders: { folders: ["C:\\\\"] }, load_library_state: {}, pick_music_folders: {}, save_playlists: { playlists: [] },
     get_track_artwork: { id }, ytm_transport: { action: "pause", value: null }, set_ytm_area: { area: null }, get_track_lyrics: { id },
     set_window: { look: { compact: true, panel: false, fullScreen: true, onTop: true } },
-    now_playing: { song: {} }, "plugin:dialog|open": { options: {} }, "plugin:event|listen": { event: "x", target: { kind: "Any" }, handler: 1 },
+    now_playing: { song: {} }, install_update: {}, "plugin:dialog|open": { options: {} }, "plugin:event|listen": { event: "x", target: { kind: "Any" }, handler: 1 },
     "plugin:webview|create_webview": {}, "plugin:window|close": {} };
   for (const [name, args] of Object.entries(tries)) result[name] = await __TAURI_INTERNALS__.invoke(name, args).then(() => "ALLOWED", (e) => String(e).slice(0, 60));
   result.audio = await fetch("http://localaudio.localhost/" + id).then((r) => (r.ok ? "ALLOWED" : r.status), String);
@@ -97,7 +97,7 @@ check("the next song starts by itself", next !== null, await bar());
 await sleep(5500);
 v = await video();
 check("the next song is back at full volume, still slowed", v.rate === 0.9 && Math.abs(v.volume - full) < 0.25 && v.volume > 0.1, { v, full });
-check("and it makes sound", (await ytm.eval("__listen()"))?.rms > 0.0005, await ytm.eval("__listen()"));
+check("and it makes sound", await until(async () => (await ytm.eval("__listen()"))?.rms > 0.0005, 3), await ytm.eval("__listen()")); // songs have silent moments
 
 // ---- Hand over between the tabs
 await shell.eval(`document.getElementById("tab-local").click()`);

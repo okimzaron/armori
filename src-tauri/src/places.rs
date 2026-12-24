@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{LogicalSize, PhysicalPosition, PhysicalSize, Window};
 
 pub const FULL_SIZE: LogicalSize<f64> = LogicalSize::new(1040.0, 700.0);
-pub const FULL_MIN_SIZE: LogicalSize<f64> = LogicalSize::new(760.0, 480.0);
+pub const FULL_MIN_SIZE: LogicalSize<f64> = LogicalSize::new(820.0, 480.0); // YouTube's top bar still fits beside the EQ
 const SMALL_SIZE: LogicalSize<f64> = LogicalSize::new(380.0, 140.0); // also the smallest it can be
 const PANEL_MIN_SIZE: LogicalSize<f64> = LogicalSize::new(380.0, 360.0); // with the EQ or the lyrics open
 const PANEL_HEIGHT: f64 = 560.0;

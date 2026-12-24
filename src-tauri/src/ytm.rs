@@ -1,5 +1,6 @@
 //! The YouTube Music page. It is a website we do not control, so everything it
-//! says is checked here, and it can only ever report what is playing.
+//! says is checked here. It can only report what is playing, and that one of our
+//! buttons in its top bar was pressed.
 
 use serde::{Deserialize, Serialize};
 use tauri::Url;
@@ -19,9 +20,17 @@ pub struct YtmState {
     pub current_time: f64,
     pub duration: f64,
     pub fx_mode: String, // "direct", "webaudio" or "blocked"
+    pub tools: String,   // our buttons in the page: "loading", "shown" or "missing"
+    pub press: String,   // the button that was just pressed: "local", "eq", "popOut" or none
 }
 
 impl YtmState {
+    /// What is known while a page loads. Our buttons only go into YouTube Music.
+    pub fn loading(url: &Url) -> Self {
+        let tools = if url.host_str() == Some("music.youtube.com") { "loading" } else { "missing" };
+        Self { tools: tools.into(), ..Default::default() }.cleaned()
+    }
+
     /// Cuts long text, drops picture links from unknown sites, and replaces
     /// numbers that make no sense.
     pub fn cleaned(mut self) -> Self {
@@ -38,6 +47,12 @@ impl YtmState {
         }
         if !["direct", "webaudio", "blocked"].contains(&self.fx_mode.as_str()) {
             self.fx_mode = "direct".into();
+        }
+        if !["loading", "shown"].contains(&self.tools.as_str()) {
+            self.tools = "missing".into();
+        }
+        if !["local", "eq", "popOut"].contains(&self.press.as_str()) {
+            self.press.clear();
         }
         self
     }
@@ -70,7 +85,7 @@ pub fn is_allowed_page(url: &Url) -> bool {
 /// The line of JavaScript that carries a button press into the page.
 /// None when the action is not on the list.
 pub fn transport_script(action: &str, value: &serde_json::Value) -> Option<String> {
-    let known = ["play", "pause", "toggle", "next", "prev", "seek", "volume", "fx"];
+    let known = ["play", "pause", "toggle", "next", "prev", "seek", "volume", "fx", "tools"];
     known
         .contains(&action)
         .then(|| format!("window.__playerBridge?.({}, {});", serde_json::json!(action), value))
@@ -110,6 +125,7 @@ mod tests {
             current_time: f64::NAN,
             duration: -4.0,
             fx_mode: "<script>".into(),
+            press: "quit".into(),
             ..Default::default()
         }
         .cleaned();
@@ -118,6 +134,7 @@ mod tests {
         assert_eq!(state.artwork_url, "");
         assert_eq!((state.current_time, state.duration), (0.0, 0.0));
         assert_eq!(state.fx_mode, "direct");
+        assert_eq!((state.tools.as_str(), state.press.as_str()), ("missing", ""));
         let cover = "https://lh3.googleusercontent.com/cover=w544";
         assert_eq!(YtmState { artwork_url: cover.into(), ..Default::default() }.cleaned().artwork_url, cover);
     }

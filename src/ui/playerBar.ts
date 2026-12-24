@@ -25,6 +25,7 @@ interface PlayerBarOptions {
   onOpenFx: () => void;
   onPanel: (panel: CompactPanel) => void;
   onFullScreen: () => void;
+  onUpdate: () => Promise<unknown>; // only comes back when the update failed
   onPopIn: () => void;
   onPin: () => void;
 }
@@ -52,6 +53,7 @@ export class PlayerBar {
   private readonly seek = make("input", { type: "range", min: "0", max: "0", step: "0.5", ariaLabel: "Position in the song" });
   private readonly total = make("time");
   private readonly fxBadge = make("button", { className: "fx-badge", title: "Open the EQ" });
+  private readonly update = make("button", { className: "chip update", hidden: true });
   private readonly volume = make("input", { type: "range", min: "0", max: "1", step: "0.01", ariaLabel: "Volume" });
   private readonly eqChip = make("button", { className: "chip" }, "EQ");
   private readonly lyricsChip = make("button", { className: "chip" }, "Lyrics");
@@ -77,6 +79,11 @@ export class PlayerBar {
     this.toggle.onclick = () => options.onCommand("toggle");
     this.next.onclick = () => options.onCommand("next");
     this.fxBadge.onclick = options.onOpenFx;
+    this.update.onclick = async () => {
+      this.update.disabled = true;
+      await options.onUpdate();
+      this.update.disabled = false;
+    };
     setIcon(this.popIn, "popIn");
     this.popIn.onclick = options.onPopIn;
     this.pin.onclick = options.onPin;
@@ -111,7 +118,7 @@ export class PlayerBar {
         make("div", { className: "buttons" }, this.shuffle, this.prev, this.toggle, this.next, this.repeat),
         make("div", { className: "progress" }, this.elapsed, this.seek, this.total),
       ),
-      make("div", { className: "right" }, this.fxBadge, speaker, this.volume),
+      make("div", { className: "right" }, this.fxBadge, this.update, speaker, this.volume),
       make("div", { className: "compact-tools" }, this.eqChip, this.lyricsChip, this.blendChip, this.pin, this.fullScreen, this.popIn),
     );
   }
@@ -170,6 +177,13 @@ export class PlayerBar {
   showVolume(volume: number): void {
     this.volume.value = String(volume);
     fillSlider(this.volume);
+  }
+
+  /** A new version is downloaded and waits for a restart. */
+  showUpdate(version: string): void {
+    this.update.hidden = false;
+    this.update.textContent = "Update";
+    this.update.title = `Armori ${version} is ready. Press to restart into it, or it goes in by itself when you quit.`;
   }
 
   /** A short message that goes away by itself. */

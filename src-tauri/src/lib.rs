@@ -6,6 +6,7 @@
 mod library;
 mod media_keys;
 mod places;
+mod updates;
 mod ytm;
 
 use std::{
@@ -25,7 +26,7 @@ use tauri::{
     http,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    webview::{Color, NewWindowResponse, WebviewBuilder},
+    webview::{Color, PageLoadEvent, NewWindowResponse, WebviewBuilder},
     window::WindowBuilder,
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewUrl, Window, WindowEvent,
 };
@@ -33,7 +34,7 @@ use tauri_plugin_dialog::DialogExt;
 
 pub(crate) const SHELL: &str = "shell";
 const YTM: &str = "ytm";
-const BACKGROUND: Color = Color(15, 15, 18, 255);
+const BACKGROUND: Color = Color(3, 3, 3, 255); // the black of YouTube Music
 
 // Both pages share one browser engine, which saves memory. That only works when
 // they start with the same options.
@@ -142,7 +143,12 @@ fn serve_audio(app: &App, from_shell: bool, request: &http::Request<Vec<u8>>) ->
 /// The only command the YouTube Music page can call.
 #[tauri::command]
 fn ytm_state(app: AppHandle, state: ytm::YtmState) {
-    let _ = app.emit_to(SHELL, "ytm-state", state.cleaned());
+    let state = state.cleaned();
+    if !state.press.is_empty() {
+        // The user goes on in our own page, so the keyboard has to follow.
+        let _ = app.get_webview(SHELL).map(|page| page.set_focus());
+    }
+    let _ = app.emit_to(SHELL, "ytm-state", state);
 }
 
 #[tauri::command]
@@ -185,6 +191,12 @@ fn set_ytm_area(app: AppHandle, area: Option<Area>) -> tauri::Result<()> {
 fn set_window(window: Window, app: State<App>, look: Look) -> tauri::Result<bool> {
     app.places.lock().unwrap().change(&window, &look, &app.data_dir)
 }
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    updates::install(&app, true)
+}
+
 #[tauri::command]
 async fn now_playing(app: State<'_, App>, song: NowPlaying) -> Result<(), String> {
     if let Some(keys) = app.media_keys.lock().unwrap().as_mut() {
@@ -231,6 +243,7 @@ fn small_icon(window: &Window) -> Image<'static> {
 
 fn add_tray(app: &tauri::App, icon: Image<'static>) -> tauri::Result<()> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
+    let version = format!("Version {}", app.package_info().version);
     let menu = Menu::with_items(
         app,
         &[
@@ -239,6 +252,7 @@ fn add_tray(app: &tauri::App, icon: Image<'static>) -> tauri::Result<()> {
             &item("next", "Next")?,
             &item("prev", "Previous")?,
             &item("quit", "Quit")?,
+            &MenuItem::with_id(app, "version", version, false, None::<&str>)?,
         ],
     )?;
     TrayIconBuilder::new()
@@ -258,6 +272,7 @@ fn add_tray(app: &tauri::App, icon: Image<'static>) -> tauri::Result<()> {
                 if let Some(window) = app.get_window("main") {
                     save_window(&window);
                 }
+                let _ = updates::install(app, false); // ends the app when an update is waiting
                 app.exit(0);
             }
             _ => {}
@@ -313,8 +328,13 @@ fn open_window(app: &tauri::App, data_dir: &Path) -> tauri::Result<Window> {
                 }
                 NewWindowResponse::Deny
             })
+            .on_page_load(|page, load| {
+                if load.event() == PageLoadEvent::Started {
+                    let _ = page.emit_to(SHELL, "ytm-state", ytm::YtmState::loading(load.url()));
+                }
+            })
             .on_download(|_, _| false),
-        LogicalPosition::new(0.0, 44.0),
+        LogicalPosition::new(0.0, 0.0),
         size,
     )?;
     page.hide()?; // The shell shows it once it knows the exact place.
@@ -331,6 +351,8 @@ pub fn run() {
     }
     builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Updates::default())
         .register_asynchronous_uri_scheme_protocol("localaudio", |context, request, responder| {
             let app = context.app_handle().clone();
             let from_shell = context.webview_label() == SHELL;
@@ -349,9 +371,11 @@ pub fn run() {
             ytm_transport,
             set_ytm_area,
             set_window,
-            now_playing
+            now_playing,
+            install_update
         ])
         .setup(|app| {
+            let is_test = test_folder.is_some();
             let data_dir = match test_folder {
                 Some(folder) => folder.into(),
                 None => app.path().app_local_data_dir()?,
@@ -368,6 +392,9 @@ pub fn run() {
             let icon = small_icon(&window);
             window.set_icon(icon.clone())?;
             add_tray(app, icon)?;
+            if !is_test {
+                updates::watch(app.handle().clone());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {

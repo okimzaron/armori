@@ -10,12 +10,17 @@ import { FxPanel } from "./ui/fxPanel.ts";
 import { LyricsPanel } from "./ui/lyricsPanel.ts";
 import { LocalView, type LibraryState } from "./ui/localView.ts";
 import { PlayerBar, type BarSong } from "./ui/playerBar.ts";
-import type { YtmState } from "./ytm/messages.ts";
+import type { ToolsPlace, YtmState } from "./ytm/messages.ts";
 
 const settings = loadSettings();
 let compact = false; // the small player is on
 let fullScreen = false; // and it fills a whole screen
 let ytmHidden = true; // the YouTube Music page is out of sight
+
+const TOOLS_WAIT_MS = 5000;
+let toolsPlace: ToolsPlace | null = null; // what the page last said about our buttons in it
+let toolsInPage = true;
+let toolsTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Runs a command in the Rust part. A failure becomes a short notice. */
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T | undefined> {
@@ -54,6 +59,12 @@ ytm.onStateChange = () => {
   showFx();
   showSong();
   wakeYtm();
+  followTools(ytm.state.tools);
+};
+ytm.onPress = (button) => {
+  if (button === "local") showTab("local");
+  else if (button === "eq") setFxOpen(!settings.fxOpen);
+  else void setCompact(true);
 };
 
 let artwork = { id: "", url: "" };
@@ -157,6 +168,7 @@ const bar = new PlayerBar(byId("bar"), {
   onOpenFx: () => setFxOpen(!settings.fxOpen),
   onPanel: setCompactPanel,
   onFullScreen: toggleFullScreen,
+  onUpdate: () => call("install_update"),
   onPopIn: () => void setCompact(false),
   onPin: () => {
     settings.compactOnTop = !settings.compactOnTop;
@@ -237,13 +249,37 @@ function showTab(tab: Source): void {
     byId(`${name}-view`).hidden = name !== tab;
     byId(`tab-${name}`).setAttribute("aria-selected", String(name === tab));
   }
+  byId("local-tools").hidden = tab !== "local";
+  showHeader();
   placeYtm();
   showSong();
   saveSettings(settings);
 }
 
+/**
+ * In the YouTube tab our buttons are in YouTube's own top bar. Our header comes
+ * back when they are not there: on Google's sign-in page, without internet, or
+ * after YouTube changed its site.
+ */
+function followTools(place: ToolsPlace): void {
+  if (place === toolsPlace) return;
+  toolsPlace = place;
+  const show = (inPage: boolean) => {
+    toolsInPage = inPage;
+    showHeader();
+  };
+  clearTimeout(toolsTimer);
+  if (place === "loading") toolsTimer = setTimeout(() => show(false), TOOLS_WAIT_MS);
+  else show(place === "shown");
+}
+
+function showHeader(): void {
+  document.body.classList.toggle("no-header", settings.tab === "ytm" && toolsInPage);
+}
+
 function setFxOpen(open: boolean): void {
   settings.fxOpen = open;
+  ytm.showEq(open);
   showPanels();
   saveSettings(settings);
 }
@@ -316,6 +352,7 @@ function toggleFullScreen(): void {
 byId("tab-ytm").onclick = () => showTab("ytm");
 byId("tab-local").onclick = () => showTab("local");
 byId("fx-button").onclick = () => setFxOpen(!settings.fxOpen);
+setIcon(byId("fx-button"), "eq");
 setIcon(byId("pop-out"), "popOut");
 byId("pop-out").onclick = () => void setCompact(true);
 new ResizeObserver(placeYtm).observe(byId("ytm-view"));
@@ -339,12 +376,14 @@ bar.showVolume(settings.volume);
 applyModes();
 setFxOpen(settings.fxOpen);
 showTab(settings.tab);
+followTools(ytm.state.tools);
 
 await listen<YtmState>("ytm-state", (event) => ytm.receive(event.payload));
 await listen<{ action: string; value: number | null }>("media-key", ({ payload: { action, value } }) => {
   if (action === "seek") seek(value ?? 0);
   else command(action as Parameters<typeof command>[0]);
 });
+await listen<string>("update-ready", (event) => bar.showUpdate(event.payload));
 // Covers the case that the YouTube page was ready before we listened.
 ytm.setVolume(settings.volume);
 changeFx({});

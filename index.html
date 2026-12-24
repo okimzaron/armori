@@ -6,13 +6,25 @@
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
+    <!-- Looks like YouTube Music's top bar. In the YouTube tab the same buttons sit
+         inside YouTube's own bar (src/ytm/tools.ts), and this header is hidden. -->
     <header>
-      <img src="/logo-32.png" srcset="/logo-48.png 1.5x, /logo-64.png 2x" alt="Armori" />
+      <img src="/logo-32.png" srcset="/logo-48.png 1.5x, /logo-64.png 2x" alt="" />
+      <strong>Armori</strong>
+      <div id="local-tools">
+        <input id="search" type="search" placeholder="Search songs, artists, albums" aria-label="Search" />
+        <select id="sort" aria-label="Sort by">
+          <option value="title">Title</option>
+          <option value="artist">Artist</option>
+          <option value="album">Album</option>
+          <option value="newest">Newest</option>
+        </select>
+      </div>
       <nav role="tablist" aria-label="Music source">
-        <button id="tab-ytm" role="tab" aria-controls="ytm-view">YouTube Music</button>
-        <button id="tab-local" role="tab" aria-controls="local-view">Local Music</button>
+        <button id="tab-ytm" role="tab" aria-controls="ytm-view">YouTube</button>
+        <button id="tab-local" role="tab" aria-controls="local-view">Local</button>
       </nav>
-      <button id="fx-button" aria-expanded="false" aria-controls="fx-panel" title="Equalizer, speed, reverb and Blend">EQ</button>
+      <button id="fx-button" class="icon" aria-expanded="false" aria-controls="fx-panel" title="EQ, speed, reverb and Blend" aria-label="EQ"></button>
       <button id="pop-out" class="icon" title="Pop out the small player" aria-label="Pop out the small player"></button>
     </header>
 
@@ -35,15 +47,6 @@
           <button id="rescan">Rescan</button>
         </aside>
         <div class="songs">
-          <div class="toolbar">
-            <input id="search" type="search" placeholder="Search songs, artists, albums" aria-label="Search" />
-            <select id="sort" aria-label="Sort by">
-              <option value="title">Title</option>
-              <option value="artist">Artist</option>
-              <option value="album">Album</option>
-              <option value="newest">Newest</option>
-            </select>
-          </div>
           <div id="tracks" tabindex="-1"><div id="tracks-inner"></div></div>
           <p id="empty"></p>
         </div>

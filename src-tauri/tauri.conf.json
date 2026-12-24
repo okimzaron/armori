@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Armori",
-  "version": "0.3.0",
+  "version": "../package.json",
   "identifier": "local.ytmusicplayer.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -13,6 +13,14 @@
     "windows": [],
     "security": {
       "csp": "default-src 'self'; img-src 'self' data: https://*.googleusercontent.com https://*.ytimg.com; media-src http://localaudio.localhost; connect-src ipc: http://ipc.localhost https://lrclib.net; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/okimzaron/armori/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEEyNzJDOENEOTMzRUU1MjUKUldRbDVUNlR6Y2h5b2d3aUZWRXdCb2lFak54ZGo5TXYvc2kyTmpPSGpqMUpZQUtWck5YTlpwVzYK",
+      "requireSignedVersion": true,
+      "windows": { "installMode": "quiet" }
     }
   },
   "bundle": {

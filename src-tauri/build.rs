@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "set_ytm_area",
     "set_window",
     "now_playing",
+    "install_update",
 ];
 
 fn main() {
@@ -20,7 +21,9 @@ fn main() {
         panic!("Run `npm.cmd run build` first: it makes bridge/ytm_bridge.js");
     }
     tauri_build::try_build(
-        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),
+        tauri_build::Attributes::new()
+            .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS))
+            .windows_attributes(tauri_build::WindowsAttributes::new().app_manifest(include_str!("app-manifest.xml"))),
     )
     .expect("tauri build script failed");
 }
