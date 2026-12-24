@@ -1,6 +1,6 @@
 [package]
 name = "armori"
-version = "0.2.0"
+version = "0.3.0"
 description = "Small Windows player for YouTube Music and local files"
 edition = "2021"
 

@@ -17,16 +17,63 @@ await sleep(800);
 const small = await size(shell);
 check("the small player opens", small[0] < full[0] && small[1] < full[1] && small[0] >= 378 && small[1] >= 138, small);
 const outside = () => shell.eval(`[...document.querySelectorAll("footer button, footer input, footer strong")].filter((e) => e.offsetParent)
-  .filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1; }).map((e) => e.textContent || e.className)`);
-for (const [width, height] of [[380, 140], [700, 160], [380, 420], [900, 700]]) {
-  await shell.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  .filter((e) => { const r = e.getBoundingClientRect(), box = document.querySelector("footer").getBoundingClientRect();
+    return r.right > box.right + 1 || r.bottom > box.bottom + 1 || r.left < box.left - 1 || r.top < box.top - 1; }).map((e) => e.textContent || e.className)`);
+const fits = async (name, sizes) => {
+  for (const [width, height] of sizes) {
+    await shell.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    const out = await outside();
+    check(`${name} fits at ${width} x ${height}`, out.length === 0, out);
+    if (shotPath) writeFileSync(shotPath.replace(".png", `-${name.replaceAll(" ", "-")}-${width}x${height}.png`), await shell.screenshot());
+  }
+  await shell.send("Emulation.clearDeviceMetricsOverride");
   await sleep(300);
-  const out = await outside();
-  check(`everything fits at ${width} x ${height}`, out.length === 0, out);
-  if (shotPath) writeFileSync(shotPath.replace(".png", `-${width}x${height}.png`), await shell.screenshot());
-}
-await shell.send("Emulation.clearDeviceMetricsOverride");
-await sleep(300);
+};
+await fits("the small player", [[380, 140], [700, 160], [380, 420], [900, 700]]);
+
+// ---- The EQ and the lyrics in the small player
+const chip = (name) => shell.eval(`[...document.querySelectorAll(".compact-tools .chip")].find((c) => c.textContent === "${name}").click()`);
+const shown = (id) => shell.eval(`document.getElementById("${id}").offsetHeight > 100`);
+await chip("EQ");
+await sleep(600);
+const withEq = await size(shell);
+check("the EQ opens in the small player, which makes room for it", (await shown("fx-panel")) && withEq[1] > small[1] + 200 && withEq[0] === small[0], withEq);
+await fits("the player with EQ", [[380, 360], [380, 560], [900, 700], [1920, 1080]]);
+await chip("Lyrics");
+await sleep(400);
+check("the lyrics take the place of the EQ", (await shown("lyrics-panel")) && !(await shown("fx-panel")), await size(shell));
+await chip("Lyrics");
+await sleep(600);
+check("closing it brings the small size back", String(await size(shell)) === String(small), [small, await size(shell)]);
+
+// ---- Full screen
+const wholeScreen = () => shell.eval("innerWidth === screen.width && innerHeight === screen.height");
+await shell.eval(`document.querySelector("button.full-screen").click()`);
+await sleep(900);
+check("full screen fills the whole screen", await wholeScreen(), [await size(shell), await shell.eval("[screen.width, screen.height]")]);
+await fits("full screen", [[1280, 800], [1920, 1080], [2560, 1440], [1080, 1920]]);
+await chip("Lyrics");
+await sleep(500);
+check("the lyrics open in full screen", (await wholeScreen()) && (await shown("lyrics-panel")));
+await fits("full screen with lyrics", [[1280, 800], [1920, 1080], [2560, 1440], [1080, 1920]]);
+await chip("Lyrics");
+await sleep(400);
+await shell.eval(`dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }))`);
+await sleep(900);
+check("Esc leaves full screen and brings the small size back", String(await size(shell)) === String(small), [small, await size(shell)]);
+await shell.eval(`dispatchEvent(new KeyboardEvent("keydown", { code: "F11" }))`);
+await sleep(900);
+await shell.eval(`document.querySelector(".pop-in").click()`);
+await sleep(1000);
+check("pop in also works from full screen", String(await size(shell)) === String(full), [full, await size(shell)]);
+await shell.eval(`document.getElementById("pop-out").click()`);
+await sleep(1000);
+check("the next pop out goes straight to full screen again", await wholeScreen(), await size(shell));
+await shell.eval(`document.querySelector("button.full-screen").click()`);
+await sleep(900);
+check("and leaves it at the small size", String(await size(shell)) === String(small), [small, await size(shell)]);
+
 await shell.eval(`document.querySelector(".pop-in").click()`);
 await sleep(1000);
 check("pop in brings the old size back", String(await size(shell)) === String(full) && String(await size(ytm)) === String(ytmSize), [full, await size(shell), ytmSize, await size(ytm)]);

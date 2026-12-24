@@ -6,10 +6,11 @@ const COMMANDS: &[&str] = &[
     "save_playlists",
     "scan_music_folders",
     "get_track_artwork",
+    "get_track_lyrics",
     "ytm_state",
     "ytm_transport",
     "set_ytm_area",
-    "set_compact",
+    "set_window",
     "now_playing",
 ];
 

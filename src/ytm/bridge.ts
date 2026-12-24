@@ -176,14 +176,15 @@ function startBridge(): void {
     if (known.has(found)) return;
     known.add(found);
 
-    found.addEventListener("play", () => {
+    const started = () => {
       if (latePlay.isLatePlay(performance.now())) {
         pause();
         return;
       }
       void rack?.ctx.resume();
       report({ started: true });
-    });
+    };
+    found.addEventListener("play", started);
     found.addEventListener("loadedmetadata", () => {
       silence.newSong();
       quietEnding.newSong();
@@ -191,9 +192,14 @@ function startBridge(): void {
       applyBlend();
     });
     found.addEventListener("ratechange", () => applySpeed(found, fx));
-    found.addEventListener("timeupdate", applyBlend); // also comes on time while the tab is hidden
+    found.addEventListener("timeupdate", () => {
+      // This also comes on time while the tab is hidden. The timers below do not.
+      applyBlend();
+      report();
+    });
     for (const event of ["pause", "ended", "seeked"]) found.addEventListener(event, () => report());
     applySpeed(found, fx);
+    if (!found.paused) started(); // It began before we were listening.
   }
   const known = new WeakSet<HTMLVideoElement>();
 

@@ -12,7 +12,6 @@
         <button id="tab-ytm" role="tab" aria-controls="ytm-view">YouTube Music</button>
         <button id="tab-local" role="tab" aria-controls="local-view">Local Music</button>
       </nav>
-      <button id="slow-button" class="chip" title="Slightly slower and deeper, with reverb">Slowed + Reverb</button>
       <button id="fx-button" aria-expanded="false" aria-controls="fx-panel" title="Equalizer, speed, reverb and Blend">EQ</button>
       <button id="pop-out" class="icon" title="Pop out the small player" aria-label="Pop out the small player"></button>
     </header>
@@ -51,9 +50,10 @@
       </section>
 
       <aside id="fx-panel" aria-label="EQ and effects" hidden></aside>
+      <aside id="lyrics-panel" aria-label="Lyrics" hidden></aside>
     </main>
 
-    <footer id="bar"></footer>
+    <footer><div id="bar"></div></footer>
     <div id="track-menu" popover role="menu"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

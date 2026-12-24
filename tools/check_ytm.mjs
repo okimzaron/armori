@@ -35,7 +35,8 @@ const setBlend = (on) => shell.eval(`(() => { const box = [...document.querySele
 const refused = await ytm.eval(`(async () => {
   const id = "89fd9af9f478159f", result = {};
   const tries = { scan_music_folders: { folders: ["C:\\\\"] }, load_library_state: {}, pick_music_folders: {}, save_playlists: { playlists: [] },
-    get_track_artwork: { id }, ytm_transport: { action: "pause", value: null }, set_ytm_area: { area: null }, set_compact: { compact: true, onTop: true },
+    get_track_artwork: { id }, ytm_transport: { action: "pause", value: null }, set_ytm_area: { area: null }, get_track_lyrics: { id },
+    set_window: { look: { compact: true, panel: false, fullScreen: true, onTop: true } },
     now_playing: { song: {} }, "plugin:dialog|open": { options: {} }, "plugin:event|listen": { event: "x", target: { kind: "Any" }, handler: 1 },
     "plugin:webview|create_webview": {}, "plugin:window|close": {} };
   for (const [name, args] of Object.entries(tries)) result[name] = await __TAURI_INTERNALS__.invoke(name, args).then(() => "ALLOWED", (e) => String(e).slice(0, 60));

@@ -29,6 +29,7 @@ function tone(hz, seconds, rate = 44100) {
 
 mkdirSync(join(folder, "more"), { recursive: true });
 writeFileSync(join(folder, "1 Low tone.wav"), tone(300, 20));
+writeFileSync(join(folder, "1 Low tone.lrc"), "[ar:Nobody]\n[00:01.00]First line\n[00:04.00]Second line\n[00:07.00]\n[00:08.00]Third line\n[00:11.00]Fourth line\n[00:14.00]Last line\n");
 writeFileSync(join(folder, "2 Damaged.mp3"), Buffer.from("this is not music"));
 writeFileSync(join(folder, "3 High tone.wav"), tone(1200, 20));
 writeFileSync(join(folder, "more", "4 Short tone.wav"), tone(3000, 5));

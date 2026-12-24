@@ -1,6 +1,7 @@
 # Shows what Windows' own media controls say about the running app, and can press a key there.
-# Usage: media_keys.ps1 [-Press toggle|next|prev]
-param([ValidateSet("", "toggle", "next", "prev")][string]$Press = "")
+# Usage: media_keys.ps1 [-Song "title"] [-Press toggle|next|prev]
+# -Song picks the app that has this song on, so a second open Armori is left alone.
+param([string]$Song = "", [ValidateSet("", "toggle", "next", "prev")][string]$Press = "")
 
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
@@ -15,7 +16,9 @@ function Wait-Result($operation, $type) {
 $managerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
 $songType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
 $manager = Wait-Result ($managerType::RequestAsync()) $managerType
-$session = $manager.GetSessions() | Where-Object { $_.SourceAppUserModelId -match "armori" } | Select-Object -First 1
+$session = $manager.GetSessions() | Where-Object {
+    $_.SourceAppUserModelId -match "armori" -and (-not $Song -or (Wait-Result ($_.TryGetMediaPropertiesAsync()) $songType).Title -eq $Song)
+} | Select-Object -First 1
 if (-not $session) {
     "not found; Windows lists: " + (($manager.GetSessions() | ForEach-Object SourceAppUserModelId) -join ", ")
     exit 1
@@ -26,5 +29,5 @@ switch ($Press) {
     "prev" { $null = Wait-Result ($session.TrySkipPreviousAsync()) ([bool]) }
 }
 if ($Press) { Start-Sleep -Milliseconds 1500 }
-$song = Wait-Result ($session.TryGetMediaPropertiesAsync()) $songType
-"{0} | {1} | {2} | cover: {3}" -f $session.GetPlaybackInfo().PlaybackStatus, $song.Title, $song.Artist, ($null -ne $song.Thumbnail)
+$now = Wait-Result ($session.TryGetMediaPropertiesAsync()) $songType
+"{0} | {1} | {2} | cover: {3}" -f $session.GetPlaybackInfo().PlaybackStatus, $now.Title, $now.Artist, ($null -ne $now.Thumbnail)

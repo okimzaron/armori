@@ -14,7 +14,7 @@ use lofty::{
     config::ParseOptions,
     file::{AudioFile, TaggedFile, TaggedFileExt},
     probe::Probe,
-    tag::Accessor,
+    tag::{Accessor, ItemKey},
 };
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
@@ -22,6 +22,9 @@ use walkdir::WalkDir;
 /// The most song data one answer carries. The player asks again for the rest,
 /// so a huge FLAC file never sits in memory as a whole.
 pub const MAX_CHUNK: u64 = 1024 * 1024;
+
+/// Anything bigger than this is not the words of a song.
+const MAX_LYRICS: u64 = 256 * 1024;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -146,6 +149,26 @@ pub fn read_cover(path: &Path) -> Option<(String, Vec<u8>)> {
     let picture = file.tags().iter().flat_map(|tag| tag.pictures()).next()?;
     let mime = picture.mime_type()?.as_str().to_string();
     mime.starts_with("image/").then(|| (mime, picture.data().to_vec()))
+}
+
+/// The words of a song. An .lrc file with the same name goes first, because
+/// that one has the time of every line.
+pub fn read_lyrics(path: &Path) -> Option<String> {
+    let beside = path.with_extension("lrc");
+    if fs::metadata(&beside).is_ok_and(|file| file.len() <= MAX_LYRICS) {
+        let text = String::from_utf8_lossy(&fs::read(&beside).ok()?).into_owned();
+        if !text.trim().is_empty() {
+            return Some(text);
+        }
+    }
+    let file = read_tags(path, false)?;
+    let text = file
+        .tags()
+        .iter()
+        .flat_map(|tag| [ItemKey::Lyrics, ItemKey::UnsyncLyrics].map(|key| tag.get_string(key)))
+        .flatten()
+        .find(|text| !text.trim().is_empty() && text.len() as u64 <= MAX_LYRICS)?;
+    Some(text.to_string())
 }
 
 pub fn load_library(file: &Path) -> LibraryState {
@@ -292,6 +315,25 @@ mod tests {
         fs::write(&file, "{ broken").unwrap();
         assert_eq!(load_library(&file), LibraryState::default());
         assert_eq!(fs::read_to_string(dir.path().join("library.damaged.json")).unwrap(), "{ broken");
+    }
+
+    #[test]
+    fn lyrics_come_from_the_lrc_file_first_and_then_from_the_song() {
+        use lofty::{config::WriteOptions, file::AudioFile, tag::{Tag, TagType}};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("song.wav");
+        write_wav(&path, 1);
+        assert_eq!(read_lyrics(&path), None);
+        let mut song = read_tags(&path, false).unwrap();
+        let mut tag = Tag::new(TagType::Id3v2);
+        tag.insert_text(ItemKey::UnsyncLyrics, "from the tag".into());
+        song.insert_tag(tag);
+        song.save_to_path(&path, WriteOptions::default()).unwrap();
+        assert_eq!(read_lyrics(&path).unwrap(), "from the tag");
+        fs::write(dir.path().join("song.lrc"), "[00:01.00]from the file").unwrap();
+        assert_eq!(read_lyrics(&path).unwrap(), "[00:01.00]from the file");
+        fs::write(dir.path().join("song.lrc"), vec![b'x'; MAX_LYRICS as usize + 1]).unwrap();
+        assert_eq!(read_lyrics(&path).unwrap(), "from the tag");
     }
 
     #[test]

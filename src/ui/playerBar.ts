@@ -1,7 +1,7 @@
 import type { RepeatMode } from "../audio/blend.ts";
 import { activeBlendSec, needsWebAudio, type FxState } from "../audio/fx.ts";
-import { matchRoomPreset } from "../audio/presets.ts";
 import type { Source } from "../audio/ytmController.ts";
+import type { CompactPanel } from "../settings.ts";
 import { fillSlider, formatTime, make, setIcon } from "./dom.ts";
 
 /** Everything the bar shows about the current song. */
@@ -23,7 +23,8 @@ interface PlayerBarOptions {
   onRepeat: () => void;
   onFx: (change: Partial<FxState>) => void;
   onOpenFx: () => void;
-  onSlowed: () => void;
+  onPanel: (panel: CompactPanel) => void;
+  onFullScreen: () => void;
   onPopIn: () => void;
   onPin: () => void;
 }
@@ -52,9 +53,11 @@ export class PlayerBar {
   private readonly total = make("time");
   private readonly fxBadge = make("button", { className: "fx-badge", title: "Open the EQ" });
   private readonly volume = make("input", { type: "range", min: "0", max: "1", step: "0.01", ariaLabel: "Volume" });
-  private readonly slowChip = make("button", { className: "chip" }, "Slowed + Reverb");
+  private readonly eqChip = make("button", { className: "chip" }, "EQ");
+  private readonly lyricsChip = make("button", { className: "chip" }, "Lyrics");
   private readonly blendChip = make("button", { className: "chip" }, "Blend");
-  private readonly pin = make("button", { className: "chip", title: "Keep on top of other windows" }, "On top");
+  private readonly pin = make("button", { className: "chip on-top", title: "Keep on top of other windows" }, "On top");
+  private readonly fullScreen = make("button", { className: "icon full-screen" });
   private readonly popIn = make("button", { className: "icon pop-in", title: "Pop back in to the full window", ariaLabel: "Pop back in to the full window" });
   private seeking = false;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -77,7 +80,11 @@ export class PlayerBar {
     setIcon(this.popIn, "popIn");
     this.popIn.onclick = options.onPopIn;
     this.pin.onclick = options.onPin;
-    this.slowChip.onclick = options.onSlowed;
+    this.fullScreen.onclick = options.onFullScreen;
+    this.art.ondblclick = options.onFullScreen;
+    for (const [chip, panel] of [[this.eqChip, "eq"], [this.lyricsChip, "lyrics"]] as const) {
+      chip.onclick = () => options.onPanel(chip.getAttribute("aria-pressed") === "true" ? "none" : panel);
+    }
     this.blendChip.onclick = () => options.onFx({ blendEnabled: this.blendChip.getAttribute("aria-pressed") !== "true" });
 
     // While the knob is held, the song must not pull it away.
@@ -105,7 +112,7 @@ export class PlayerBar {
         make("div", { className: "progress" }, this.elapsed, this.seek, this.total),
       ),
       make("div", { className: "right" }, this.fxBadge, speaker, this.volume),
-      make("div", { className: "compact-tools" }, this.slowChip, this.blendChip, this.pin, this.popIn),
+      make("div", { className: "compact-tools" }, this.eqChip, this.lyricsChip, this.blendChip, this.pin, this.fullScreen, this.popIn),
     );
   }
 
@@ -142,7 +149,6 @@ export class PlayerBar {
     this.fxBadge.hidden = active.length === 0;
     this.fxBadge.textContent = active.join(" · ");
     this.fxBadge.classList.toggle("limited", ytmLimited && needsWebAudio(fx));
-    this.slowChip.setAttribute("aria-pressed", String(matchRoomPreset(fx) === "Slowed + Reverb"));
     this.blendChip.setAttribute("aria-pressed", String(fx.blendEnabled));
   }
 
@@ -152,6 +158,13 @@ export class PlayerBar {
     this.repeat.dataset.one = String(repeat === "one");
     this.repeat.title = { off: "Repeat is off", all: "Repeats the list", one: "Repeats this song" }[repeat];
     this.pin.setAttribute("aria-pressed", String(pinned));
+  }
+
+  showCompact(panel: CompactPanel, fullScreen: boolean): void {
+    this.eqChip.setAttribute("aria-pressed", String(panel === "eq"));
+    this.lyricsChip.setAttribute("aria-pressed", String(panel === "lyrics"));
+    setIcon(this.fullScreen, fullScreen ? "leaveFullScreen" : "fullScreen");
+    this.fullScreen.title = this.fullScreen.ariaLabel = fullScreen ? "Leave full screen (Esc)" : "Full screen (F11)";
   }
 
   showVolume(volume: number): void {

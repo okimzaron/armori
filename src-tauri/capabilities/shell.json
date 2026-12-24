@@ -11,9 +11,10 @@
     "allow-save-playlists",
     "allow-scan-music-folders",
     "allow-get-track-artwork",
+    "allow-get-track-lyrics",
     "allow-ytm-transport",
     "allow-set-ytm-area",
-    "allow-set-compact",
+    "allow-set-window",
     "allow-now-playing"
   ]
 }

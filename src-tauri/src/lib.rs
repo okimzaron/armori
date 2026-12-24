@@ -5,6 +5,7 @@
 
 mod library;
 mod media_keys;
+mod places;
 mod ytm;
 
 use std::{
@@ -16,7 +17,8 @@ use std::{
 use base64::{engine::general_purpose::STANDARD, Engine};
 use library::{LibraryState, LocalTrack, Playlist};
 use media_keys::{MediaKeys, NowPlaying};
-use serde::{Deserialize, Serialize};
+use places::{Look, SavedWindow, WindowPlaces, FULL_FILE, FULL_MIN_SIZE, FULL_SIZE};
+use serde::Deserialize;
 use tauri::{
     image::Image,
     include_image,
@@ -25,18 +27,12 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::{Color, NewWindowResponse, WebviewBuilder},
     window::WindowBuilder,
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl,
-    Window, WindowEvent,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewUrl, Window, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 
 pub(crate) const SHELL: &str = "shell";
 const YTM: &str = "ytm";
-const FULL_SIZE: LogicalSize<f64> = LogicalSize::new(1040.0, 700.0);
-const FULL_MIN_SIZE: LogicalSize<f64> = LogicalSize::new(760.0, 480.0);
-const COMPACT_SIZE: LogicalSize<f64> = LogicalSize::new(380.0, 140.0); // also the smallest it can be
-const FULL_WINDOW_FILE: &str = "window.json";
-const COMPACT_WINDOW_FILE: &str = "small_window.json";
 const BACKGROUND: Color = Color(15, 15, 18, 255);
 
 // Both pages share one browser engine, which saves memory. That only works when
@@ -50,7 +46,7 @@ struct App {
     data_dir: PathBuf,
     library: Mutex<LibraryState>,
     media_keys: Mutex<Option<MediaKeys>>,
-    full_window: Mutex<Option<SavedWindow>>, // set while the small player is on
+    places: Mutex<WindowPlaces>,
 }
 
 impl App {
@@ -107,6 +103,12 @@ async fn scan_music_folders(app: State<'_, App>, folders: Vec<String>) -> Result
 async fn get_track_artwork(app: State<'_, App>, id: String) -> Result<Option<String>, String> {
     let cover = app.track_path(&id).and_then(|path| library::read_cover(&path));
     Ok(cover.map(|(mime, bytes)| format!("data:{mime};base64,{}", STANDARD.encode(bytes))))
+}
+
+/// The words from the song file, or from an .lrc file beside it.
+#[tauri::command]
+async fn get_track_lyrics(app: State<'_, App>, id: String) -> Result<Option<String>, String> {
+    Ok(app.track_path(&id).and_then(|path| library::read_lyrics(&path)))
 }
 
 /// Answers `http://localaudio.localhost/<song id>` with a piece of that song.
@@ -178,73 +180,11 @@ fn set_ytm_area(app: AppHandle, area: Option<Area>) -> tauri::Result<()> {
 
 // ------------------------------------------------------ window, tray and keys
 
-#[derive(Serialize, Deserialize, Clone, Copy)]
-struct SavedWindow {
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-    maximized: bool,
-}
-
-impl SavedWindow {
-    fn of(window: &Window) -> tauri::Result<Self> {
-        let (position, size) = (window.outer_position()?, window.inner_size()?);
-        Ok(Self { x: position.x, y: position.y, width: size.width, height: size.height, maximized: window.is_maximized()? })
-    }
-
-    fn load(file: &Path) -> Option<Self> {
-        serde_json::from_slice(&fs::read(file).ok()?).ok()
-    }
-
-    fn save(&self, file: &Path) {
-        let _ = fs::write(file, serde_json::to_vec(self).unwrap_or_default());
-    }
-
-    fn restore(&self, window: &Window) -> tauri::Result<()> {
-        // Skip the position when that screen is no longer connected.
-        let visible = window.available_monitors()?.iter().any(|monitor| {
-            let (left, top) = (monitor.position().x, monitor.position().y);
-            let (right, bottom) = (left + monitor.size().width as i32, top + monitor.size().height as i32);
-            self.x + 100 < right && self.x + 100 > left && self.y >= top && self.y + 50 < bottom
-        });
-        window.set_size(PhysicalSize::new(self.width, self.height))?;
-        if visible {
-            window.set_position(PhysicalPosition::new(self.x, self.y))?;
-        }
-        if self.maximized {
-            window.maximize()?;
-        }
-        Ok(())
-    }
-}
-
-/// Switches between the full window and the small player. Each one comes back
-/// with the size and place the user gave it.
+/// Changes how the window looks. The answer tells if the player fills a screen now.
 #[tauri::command]
-fn set_compact(window: Window, app: State<App>, compact: bool, on_top: bool) -> tauri::Result<()> {
-    let mut full_window = app.full_window.lock().unwrap();
-    let compact_file = app.data_dir.join(COMPACT_WINDOW_FILE);
-    if compact && full_window.is_none() {
-        *full_window = Some(SavedWindow::of(&window)?);
-        window.unmaximize()?;
-        window.set_min_size(Some(COMPACT_SIZE))?;
-        window.set_size(COMPACT_SIZE)?;
-        window.set_maximizable(false)?;
-        if let Some(saved) = SavedWindow::load(&compact_file) {
-            saved.restore(&window)?;
-        }
-    } else if !compact {
-        if let Some(saved) = full_window.take() {
-            SavedWindow::of(&window)?.save(&compact_file);
-            window.set_maximizable(true)?;
-            window.set_min_size(Some(FULL_MIN_SIZE))?;
-            saved.restore(&window)?;
-        }
-    }
-    window.set_always_on_top(compact && on_top)
+fn set_window(window: Window, app: State<App>, look: Look) -> tauri::Result<bool> {
+    app.places.lock().unwrap().change(&window, &look, &app.data_dir)
 }
-
 #[tauri::command]
 async fn now_playing(app: State<'_, App>, song: NowPlaying) -> Result<(), String> {
     if let Some(keys) = app.media_keys.lock().unwrap().as_mut() {
@@ -276,18 +216,9 @@ fn show_window(app: &AppHandle) {
 
 fn save_window(window: &Window) {
     let app = window.state::<App>();
-    let full_window = *app.full_window.lock().unwrap();
-    if let Some(full) = full_window {
-        full.save(&app.data_dir.join(FULL_WINDOW_FILE));
-    }
-    if window.is_minimized().unwrap_or(false) {
-        return; // A minimized window has no useful size.
-    }
-    if let Ok(now) = SavedWindow::of(window) {
-        now.save(&app.data_dir.join(if full_window.is_some() { COMPACT_WINDOW_FILE } else { FULL_WINDOW_FILE }));
-    }
+    let places = app.places.lock().unwrap();
+    let _ = places.save(window, &app.data_dir);
 }
-
 /// The logo for the title bar and the tray. The 16 px picture is drawn for
 /// screens at 100%. Bigger scales look sharper with the 32 px one.
 fn small_icon(window: &Window) -> Image<'static> {
@@ -347,7 +278,7 @@ fn open_window(app: &tauri::App, data_dir: &Path) -> tauri::Result<Window> {
         .min_inner_size(FULL_MIN_SIZE.width, FULL_MIN_SIZE.height)
         .background_color(BACKGROUND)
         .build()?;
-    if let Some(saved) = SavedWindow::load(&data_dir.join(FULL_WINDOW_FILE)) {
+    if let Some(saved) = SavedWindow::load(&data_dir.join(FULL_FILE)) {
         let _ = saved.restore(&window);
     }
 
@@ -391,8 +322,14 @@ fn open_window(app: &tauri::App, data_dir: &Path) -> tauri::Result<Window> {
 }
 
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
+    // Tests set YTM_PLAYER_DATA_DIR, so they never touch the real library or sign-in,
+    // and can run while the real app is open.
+    let test_folder = std::env::var_os("YTM_PLAYER_DATA_DIR");
+    let mut builder = tauri::Builder::default();
+    if test_folder.is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("localaudio", |context, request, responder| {
             let app = context.app_handle().clone();
@@ -407,15 +344,15 @@ pub fn run() {
             save_playlists,
             scan_music_folders,
             get_track_artwork,
+            get_track_lyrics,
             ytm_state,
             ytm_transport,
             set_ytm_area,
-            set_compact,
+            set_window,
             now_playing
         ])
         .setup(|app| {
-            // Tests set YTM_PLAYER_DATA_DIR, so they never touch the real library or sign-in.
-            let data_dir = match std::env::var_os("YTM_PLAYER_DATA_DIR") {
+            let data_dir = match test_folder {
                 Some(folder) => folder.into(),
                 None => app.path().app_local_data_dir()?,
             };
@@ -423,7 +360,7 @@ pub fn run() {
             app.manage(App {
                 library: Mutex::new(library::load_library(&data_dir.join("library.json"))),
                 media_keys: Mutex::new(None),
-                full_window: Mutex::new(None),
+                places: Mutex::default(),
                 data_dir: data_dir.clone(),
             });
             let window = open_window(app, &data_dir)?;
@@ -460,7 +397,7 @@ mod tests {
             data_dir: folder.path().into(),
             library: Mutex::new(LibraryState { tracks, ..Default::default() }),
             media_keys: Mutex::new(None),
-            full_window: Mutex::new(None),
+            places: Mutex::default(),
         };
         let ask = |from_shell: bool, path: &str| {
             let request = http::Request::builder().uri(format!("http://localaudio.localhost/{path}")).body(Vec::new()).unwrap();

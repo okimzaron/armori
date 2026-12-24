@@ -19,7 +19,7 @@ const menu = async (song, item) => {
 };
 const windows = (press) => {
   const script = fileURLToPath(new URL("./media_keys.ps1", import.meta.url));
-  const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, ...(press ? ["-Press", press] : [])];
+  const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Song", "1 Low tone", ...(press ? ["-Press", press] : [])];
   return execFileSync("powershell", args, { encoding: "utf8" }).trim();
 };
 

@@ -26,9 +26,11 @@ const ICONS = {
   volume: "M4 10v4h3l5 4V6l-5 4zM15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11",
   // A window with a small player in its corner. The arrow shows which way the music goes.
   popOut: "M10 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3M14 14h7v5h-7zM7 8.5l4 4M11 9v3.5H7.5",
+  fullScreen: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+  leaveFullScreen: "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5",
   popIn: "M10 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3M14 14h7v5h-7zM11 12.5l-4-4M7 12V8.5h3.5",
 } as const;
-const OUTLINED = new Set<string>(["shuffle", "repeat", "popOut", "popIn"]);
+const OUTLINED = new Set<string>(["shuffle", "repeat", "popOut", "popIn", "fullScreen", "leaveFullScreen"]);
 
 export function setIcon(button: HTMLElement, name: keyof typeof ICONS): void {
   if (button.dataset.icon === name) return;

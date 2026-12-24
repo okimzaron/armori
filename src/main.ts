@@ -2,18 +2,20 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { RepeatMode } from "./audio/blend.ts";
 import { clampFxState, type FxState } from "./audio/fx.ts";
-import { matchRoomPreset, ROOM_PRESETS } from "./audio/presets.ts";
 import { LocalPlayer, type LocalTrack } from "./audio/localPlayer.ts";
 import { Handoff, YtmController, type Source } from "./audio/ytmController.ts";
-import { loadSettings, saveSettings } from "./settings.ts";
+import { loadSettings, saveSettings, type CompactPanel } from "./settings.ts";
 import { byId, setIcon } from "./ui/dom.ts";
 import { FxPanel } from "./ui/fxPanel.ts";
+import { LyricsPanel } from "./ui/lyricsPanel.ts";
 import { LocalView, type LibraryState } from "./ui/localView.ts";
 import { PlayerBar, type BarSong } from "./ui/playerBar.ts";
 import type { YtmState } from "./ytm/messages.ts";
 
 const settings = loadSettings();
-let compact = false;
+let compact = false; // the small player is on
+let fullScreen = false; // and it fills a whole screen
+let ytmHidden = true; // the YouTube Music page is out of sight
 
 /** Runs a command in the Rust part. A failure becomes a short notice. */
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T | undefined> {
@@ -51,6 +53,7 @@ ytm.onStateChange = () => {
   if (handoff.active === null && ytm.state.title) handoff.active = "ytm";
   showFx();
   showSong();
+  wakeYtm();
 };
 
 let artwork = { id: "", url: "" };
@@ -88,6 +91,7 @@ function currentSong(): BarSong {
 function showSong(): void {
   const song = currentSong();
   bar.showSong(song);
+  showLyrics(song);
   document.body.dataset.source = song.source ?? settings.tab;
   tellWindows(song);
 }
@@ -122,18 +126,11 @@ function changeFx(change: Partial<FxState>): void {
   saveSettings(settings);
 }
 
-/** One tap turns Slowed + Reverb on, and one more turns it off. */
-function toggleSlowed(): void {
-  const on = matchRoomPreset(settings.fx) === "Slowed + Reverb";
-  changeFx(ROOM_PRESETS[on ? "Off" : "Slowed + Reverb"]);
-}
-
 function showFx(): void {
   const limited = ytm.state.fxMode === "blocked";
   fxPanel.show(settings.fx);
   fxPanel.showYtmLimit(limited);
   bar.showFx(settings.fx, limited && handoff.active !== "local");
-  byId("slow-button").setAttribute("aria-pressed", String(matchRoomPreset(settings.fx) === "Slowed + Reverb"));
 }
 
 // ---- Screen parts
@@ -158,7 +155,8 @@ const bar = new PlayerBar(byId("bar"), {
   },
   onFx: changeFx,
   onOpenFx: () => setFxOpen(!settings.fxOpen),
-  onSlowed: toggleSlowed,
+  onPanel: setCompactPanel,
+  onFullScreen: toggleFullScreen,
   onPopIn: () => void setCompact(false),
   onPin: () => {
     settings.compactOnTop = !settings.compactOnTop;
@@ -166,6 +164,23 @@ const bar = new PlayerBar(byId("bar"), {
     void setCompact(true);
   },
 });
+
+const lyricsPanel = new LyricsPanel(byId("lyrics-panel"), {
+  getFromFile: (trackId) => call<string | null>("get_track_lyrics", { id: trackId }),
+  onSeek: seek,
+  onOnline: (on) => {
+    settings.lyricsOnline = on;
+    saveSettings(settings);
+    showSong();
+  },
+});
+
+/** Only looks for lyrics while they are on the screen. */
+function showLyrics(song: BarSong): void {
+  if (!compact || settings.compactPanel !== "lyrics") return;
+  const trackId = song.source === "local" ? (local.getState().track?.id ?? "") : "";
+  lyricsPanel.show(song, trackId, settings.lyricsOnline);
+}
 
 const fxPanel = new FxPanel(byId("fx-panel"), {
   myPresets: settings.myPresets,
@@ -229,35 +244,88 @@ function showTab(tab: Source): void {
 
 function setFxOpen(open: boolean): void {
   settings.fxOpen = open;
-  byId("fx-panel").hidden = !open;
-  byId("fx-button").setAttribute("aria-expanded", String(open));
+  showPanels();
   saveSettings(settings);
+}
+
+/** The full window and the small player each remember what was open. */
+function showPanels(): void {
+  const panel = compact ? settings.compactPanel : settings.fxOpen ? "eq" : "none";
+  byId("fx-panel").hidden = panel !== "eq";
+  byId("lyrics-panel").hidden = panel !== "lyrics";
+  byId("fx-button").setAttribute("aria-expanded", String(settings.fxOpen));
+  document.body.classList.toggle("compact", compact);
+  document.body.classList.toggle("with-panel", compact && panel !== "none");
+  document.body.classList.toggle("full-screen", fullScreen);
+  bar.showCompact(settings.compactPanel, fullScreen);
+  showSong();
 }
 
 /** Lays the YouTube Music page over its empty box, or hides it. It plays on either way. */
 function placeYtm(): void {
   const { x, y, width, height } = byId("ytm-view").getBoundingClientRect();
   const visible = !compact && settings.tab === "ytm" && width > 0 && height > 0;
+  ytmHidden = !visible;
   void call("set_ytm_area", { area: visible ? { x, y, width, height } : null });
+}
+
+/**
+ * The browser does not load the first song of a page that is out of sight. The
+ * song then says it plays, but never starts. Showing one dot of the page for a
+ * moment is enough to start it.
+ */
+let waking = false;
+function wakeYtm(): void {
+  const stuck = () => ytmHidden && ytm.state.playing && ytm.state.duration === 0;
+  if (waking || !stuck()) return;
+  waking = true;
+  setTimeout(async () => {
+    if (stuck()) {
+      await call("set_ytm_area", { area: { x: 0, y: 0, width: 1, height: 1 } });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      placeYtm();
+    }
+    waking = false;
+  }, 1000);
 }
 
 async function setCompact(on: boolean): Promise<void> {
   compact = on;
-  document.body.classList.toggle("compact", on);
+  fullScreen = on && fullScreen;
   if (on) placeYtm(); // Hide it first, so it never covers the small window.
-  await call("set_compact", { compact: on, onTop: settings.compactOnTop });
+  showPanels();
+  const look = { compact: on, panel: settings.compactPanel !== "none", fullScreen: settings.compactFullScreen, onTop: settings.compactOnTop };
+  fullScreen = (await call<boolean>("set_window", { look })) ?? false;
+  showPanels();
   if (!on) placeYtm();
+}
+
+function setCompactPanel(panel: CompactPanel): void {
+  settings.compactPanel = panel;
+  saveSettings(settings);
+  void setCompact(true);
+}
+
+function toggleFullScreen(): void {
+  if (!compact) return;
+  settings.compactFullScreen = !fullScreen;
+  saveSettings(settings);
+  void setCompact(true);
 }
 
 byId("tab-ytm").onclick = () => showTab("ytm");
 byId("tab-local").onclick = () => showTab("local");
 byId("fx-button").onclick = () => setFxOpen(!settings.fxOpen);
-byId("slow-button").onclick = toggleSlowed;
 setIcon(byId("pop-out"), "popOut");
 byId("pop-out").onclick = () => void setCompact(true);
 new ResizeObserver(placeYtm).observe(byId("ytm-view"));
 
 addEventListener("keydown", (event) => {
+  if (event.code === "F11" || (event.code === "Escape" && fullScreen)) {
+    event.preventDefault();
+    toggleFullScreen();
+    return;
+  }
   const typing = event.target instanceof Element && event.target.closest("input, select, button");
   if (event.code !== "Space" || typing) return;
   event.preventDefault();

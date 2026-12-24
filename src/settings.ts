@@ -4,6 +4,9 @@ import type { EqPreset } from "./audio/presets.ts";
 import type { Source } from "./audio/ytmController.ts";
 import type { SortKey } from "./ui/trackList.ts";
 
+/** What is open in the small player next to the song. */
+export type CompactPanel = "none" | "eq" | "lyrics";
+
 /** What the app remembers between starts. Folders and playlists are in library.json. */
 export interface Settings {
   fx: FxState;
@@ -12,6 +15,9 @@ export interface Settings {
   tab: Source;
   fxOpen: boolean;
   compactOnTop: boolean;
+  compactPanel: CompactPanel;
+  compactFullScreen: boolean;
+  lyricsOnline: boolean; // may look up lyrics on lrclib.net
   repeat: RepeatMode;
   shuffle: boolean;
   sort: SortKey;
@@ -46,6 +52,9 @@ export function parseSettings(text: string | null): Settings {
     tab: oneOf(raw.tab, ["ytm", "local"], "ytm"),
     fxOpen: raw.fxOpen === true,
     compactOnTop: raw.compactOnTop !== false,
+    compactPanel: oneOf(raw.compactPanel, ["none", "eq", "lyrics"], "none"),
+    compactFullScreen: raw.compactFullScreen === true,
+    lyricsOnline: raw.lyricsOnline === true,
     repeat: oneOf(raw.repeat, ["off", "all", "one"], "off"),
     shuffle: raw.shuffle === true,
     sort: oneOf(raw.sort, ["title", "artist", "album", "newest"], "title"),
