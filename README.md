@@ -37,7 +37,7 @@ npm.cmd run tauri build    # make the app and its installer
 
 The results are in `src-tauri\target\release\`: `youtube-music-player.exe`, and the installer in `bundle\nsis\`.
 
-For a native ARM64 version, add the Visual Studio component "MSVC C++ ARM64 build tools", then run `rustup target add aarch64-pc-windows-msvc` and `npm.cmd run tauri build -- --target aarch64-pc-windows-msvc`.
+For a native ARM64 version, add the Visual Studio component "MSVC C++ ARM64 build tools", then run `rustup target add aarch64-pc-windows-msvc` and `npm.cmd run tauri build -- --target aarch64-pc-windows-msvc`. Its results are in `src-tauri\target\aarch64-pc-windows-msvc\release\`. Snapdragon laptops should use this one, and most other PCs the x64 one.
 
 ## Where things are
 
