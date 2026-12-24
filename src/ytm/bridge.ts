@@ -1,0 +1,245 @@
+// Runs inside the YouTube Music page. It reports what is playing, obeys the
+// bottom bar, and adds the effects to the page's own player. It never touches
+// the user's account, and never saves or copies any music.
+//
+// Vite packs this file into src-tauri/bridge/ytm_bridge.js.
+
+import { radioFadeLevel } from "../audio/blend.ts";
+import { activeBlendSec, applySpeed, clampFxState, DEFAULT_FX, needsWebAudio, type FxState } from "../audio/fx.ts";
+import { AudioRack } from "../audio/rack.ts";
+import { LatePlayGuard, SilenceWatch } from "./guards.ts";
+import type { YtmAction, YtmState } from "./messages.ts";
+
+/** The parts of YouTube's own player that we use. All may be missing one day. */
+interface YouTubePlayer extends HTMLElement {
+  playVideo?(): void;
+  pauseVideo?(): void;
+  setVolume?(percent: number): void;
+  unMute?(): void;
+  getVideoData?(): { video_id?: string };
+}
+
+declare global {
+  interface Window {
+    __TAURI_INTERNALS__?: { invoke(command: string, args: unknown): Promise<unknown> };
+    __playerBridge?: (action: YtmAction, value: unknown) => void;
+  }
+}
+
+const TICK_MS = 250;
+const FADE_TICK_MS = 50;
+const MAX_RADIO_FADE_SEC = 4;
+const BLOCKED_KEY = "player-bridge-webaudio-blocked"; // kept until the app closes
+
+function startBridge(): void {
+  let video: HTMLVideoElement | null = null;
+  let fx: FxState = DEFAULT_FX;
+  let wantedVolume: number | null = null; // waits until YouTube's player exists
+  let lastReport = "";
+
+  const latePlay = new LatePlayGuard();
+  const silence = new SilenceWatch();
+
+  const player = () => document.querySelector<YouTubePlayer>("#movie_player");
+
+  // ---- YouTube Music tells the browser what "next" and "previous" do. Listen in.
+
+  const mediaHandlers = new Map<MediaSessionAction, MediaSessionActionHandler | null>();
+  const setActionHandler = MediaSession.prototype.setActionHandler;
+  MediaSession.prototype.setActionHandler = function (action, handler) {
+    mediaHandlers.set(action, handler);
+    setActionHandler.call(this, action, handler);
+  };
+
+  function skip(action: "nexttrack" | "previoustrack", buttonSelector: string): void {
+    const handler = mediaHandlers.get(action);
+    if (handler) handler({ action });
+    else document.querySelector<HTMLElement>(buttonSelector)?.click();
+  }
+
+  // ---- Effects
+
+  let rack: AudioRack | null = null;
+  let analyser: AnalyserNode | null = null;
+  const connected = new WeakSet<HTMLVideoElement>();
+  const isBlocked = () => sessionStorage.getItem(BLOCKED_KEY) !== null;
+
+  /** Leads the sound through the effects chain, but only once it is needed. */
+  function connectRack(): void {
+    if (!video || connected.has(video) || isBlocked() || !needsWebAudio(fx)) return;
+    try {
+      if (!rack || !analyser) {
+        const ctx = new AudioContext({ latencyHint: "playback" });
+        rack = new AudioRack(ctx);
+        rack.applyFx(fx);
+        analyser = new AnalyserNode(ctx, { fftSize: 2048 });
+      }
+      const source = rack.ctx.createMediaElementSource(video);
+      source.connect(rack.getInputNode());
+      source.connect(analyser);
+      connected.add(video);
+      silence.newSong();
+      if (!video.paused) void rack.ctx.resume();
+    } catch {
+      // The sound still plays directly, only without EQ and reverb.
+      sessionStorage.setItem(BLOCKED_KEY, "1");
+    }
+  }
+
+  /** Never leave a song muted: when only silence comes through, drop the effects chain. */
+  function checkForSilence(): void {
+    if (!video || !analyser || !connected.has(video)) return;
+    const shouldBeHeard = !video.paused && !video.muted && video.volume > 0.02 && video.readyState > 2;
+    if (!shouldBeHeard) return;
+    const samples = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(samples);
+    if (!silence.check(samples, TICK_MS)) return;
+    // A connected player cannot be disconnected again, so the page has to reload.
+    sessionStorage.setItem(BLOCKED_KEY, "1");
+    const song = player()?.getVideoData?.().video_id;
+    const list = new URLSearchParams(location.search).get("list");
+    const watch = new URLSearchParams({ ...(song && { v: song }), ...(list && { list }) });
+    if (song) location.assign(`/watch?${watch}`);
+    else location.reload();
+  }
+
+  // ---- Volume: the page's own volume times the radio fade
+
+  let pageVolume = 1;
+  let volumeWeSet = -1;
+
+  function applyFade(): void {
+    if (!video) return;
+    if (Math.abs(video.volume - volumeWeSet) > 0.0001) pageVolume = video.volume; // changed by the page
+    const fadeSec = Math.min(activeBlendSec(fx), MAX_RADIO_FADE_SEC);
+    const wanted = pageVolume * radioFadeLevel(video.currentTime, video.duration, fx.speed, fadeSec);
+    if (Math.abs(video.volume - wanted) > 0.0001) video.volume = wanted;
+    volumeWeSet = video.volume;
+  }
+
+  function applyVolume(): void {
+    const target = player();
+    if (wantedVolume === null || !target?.setVolume) return;
+    target.setVolume(Math.round(wantedVolume * 100));
+    if (wantedVolume > 0) target.unMute?.();
+    wantedVolume = null;
+  }
+
+  // ---- Reports to the bottom bar
+
+  function report(edge: { ready?: boolean; started?: boolean } = {}): void {
+    const song = navigator.mediaSession.metadata;
+    const state: YtmState = {
+      ready: edge.ready ?? false,
+      started: edge.started ?? false,
+      playing: video !== null && !video.paused && !video.ended,
+      title: song?.title ?? "",
+      artist: song?.artist ?? "",
+      artworkUrl: song?.artwork.at(-1)?.src ?? "",
+      currentTime: Math.round((video?.currentTime ?? 0) * 2) / 2,
+      duration: Number.isFinite(video?.duration) ? video!.duration : 0,
+      fxMode: isBlocked() ? "blocked" : video && connected.has(video) ? "webaudio" : "direct",
+    };
+    const text = JSON.stringify(state);
+    if (text === lastReport) return;
+    lastReport = text;
+    window.__TAURI_INTERNALS__?.invoke("ytm_state", { state }).catch(() => {});
+  }
+
+  // ---- The page's player
+
+  function followVideo(): void {
+    const found = document.querySelector("video");
+    if (!found || found === video) return;
+    video = found;
+    volumeWeSet = -1;
+    if (known.has(found)) return;
+    known.add(found);
+
+    found.addEventListener("play", () => {
+      if (latePlay.isLatePlay(performance.now())) {
+        pause();
+        return;
+      }
+      void rack?.ctx.resume();
+      report({ started: true });
+    });
+    found.addEventListener("loadedmetadata", () => {
+      silence.newSong();
+      applySpeed(found, fx); // YouTube goes back to normal speed on every song.
+      applyFade();
+    });
+    found.addEventListener("ratechange", () => applySpeed(found, fx));
+    found.addEventListener("timeupdate", applyFade); // also comes on time while the tab is hidden
+    for (const event of ["pause", "ended", "seeked"]) found.addEventListener(event, () => report());
+    applySpeed(found, fx);
+  }
+  const known = new WeakSet<HTMLVideoElement>();
+
+  function play(): void {
+    latePlay.allow();
+    const target = player();
+    if (target?.playVideo) target.playVideo();
+    else video?.play().catch(() => {});
+  }
+
+  function pause(): void {
+    latePlay.paused(performance.now());
+    player()?.pauseVideo?.();
+    video?.pause();
+  }
+
+  const actions: Record<YtmAction, (value: unknown) => void> = {
+    play,
+    pause,
+    toggle: () => (video?.paused === false ? pause() : play()),
+    next: () => {
+      latePlay.allow();
+      skip("nexttrack", "ytmusic-player-bar .next-button");
+    },
+    prev: () => {
+      latePlay.allow();
+      skip("previoustrack", "ytmusic-player-bar .previous-button");
+    },
+    seek: (value) => {
+      if (video && typeof value === "number" && Number.isFinite(value)) video.currentTime = value;
+    },
+    volume: (value) => {
+      if (typeof value !== "number") return;
+      wantedVolume = Math.min(1, Math.max(0, value));
+      applyVolume();
+    },
+    fx: (value) => {
+      fx = clampFxState(value);
+      rack?.applyFx(fx);
+      connectRack();
+      if (video) applySpeed(video, fx);
+      applyFade();
+      report();
+    },
+  };
+  window.__playerBridge = (action, value) => actions[action]?.(value);
+
+  // No "Leave site?" question: it would freeze the page while its tab is hidden.
+  addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), true);
+
+  // A real click or key press in the page always wins over the late-play guard.
+  for (const event of ["pointerdown", "keydown"]) {
+    addEventListener(event, (e) => e.isTrusted && latePlay.allow(), true);
+  }
+
+  setInterval(() => {
+    followVideo();
+    connectRack();
+    applyVolume();
+    checkForSilence();
+    report();
+  }, TICK_MS);
+  setInterval(() => {
+    if (activeBlendSec(fx) > 0 && video?.paused === false) applyFade();
+  }, FADE_TICK_MS);
+  report({ ready: true });
+}
+
+// The same tab also shows Google's sign-in pages. Leave those alone.
+if (location.hostname === "music.youtube.com" && window.top === window) startBridge();
