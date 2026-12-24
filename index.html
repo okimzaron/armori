@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>YT Music Player</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <header>
+      <nav role="tablist" aria-label="Music source">
+        <button id="tab-ytm" role="tab" aria-controls="ytm-view">YouTube Music</button>
+        <button id="tab-local" role="tab" aria-controls="local-view">Local Music</button>
+      </nav>
+      <button id="fx-button" aria-expanded="false" aria-controls="fx-panel">FX</button>
+      <button id="compact-button" title="Small player">Compact</button>
+      <button id="tray-button" title="Hide the window. Music keeps playing, and the icon by the clock brings it back.">To tray</button>
+    </header>
+
+    <main>
+      <!-- The YouTube Music page is laid over this empty box. -->
+      <section id="ytm-view" role="tabpanel" aria-labelledby="tab-ytm">
+        <p>Loading YouTube Music...</p>
+      </section>
+
+      <section id="local-view" role="tabpanel" aria-labelledby="tab-local">
+        <aside>
+          <div id="lists" class="side-list"></div>
+          <form id="new-playlist">
+            <input name="name" placeholder="New playlist" aria-label="New playlist name" maxlength="60" required />
+            <button title="Make playlist" aria-label="Make playlist">+</button>
+          </form>
+          <h2>Folders</h2>
+          <div id="folders" class="side-list"></div>
+          <button id="add-folder">Add folder</button>
+          <button id="rescan">Rescan</button>
+        </aside>
+        <div class="songs">
+          <div class="toolbar">
+            <input id="search" type="search" placeholder="Search songs, artists, albums" aria-label="Search" />
+            <select id="sort" aria-label="Sort by">
+              <option value="title">Title</option>
+              <option value="artist">Artist</option>
+              <option value="album">Album</option>
+              <option value="newest">Newest</option>
+            </select>
+          </div>
+          <div id="tracks" tabindex="-1"><div id="tracks-inner"></div></div>
+          <p id="empty"></p>
+        </div>
+      </section>
+
+      <aside id="fx-panel" aria-label="Sound effects" hidden></aside>
+    </main>
+
+    <footer id="bar"></footer>
+    <div id="track-menu" popover role="menu"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

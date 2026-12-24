@@ -1,0 +1,169 @@
+import type { RepeatMode } from "../audio/blend.ts";
+import { activeBlendSec, needsWebAudio, type FxState } from "../audio/fx.ts";
+import { matchRoomPreset, ROOM_PRESETS } from "../audio/presets.ts";
+import type { Source } from "../audio/ytmController.ts";
+import { fillSlider, formatTime, make, setIcon } from "./dom.ts";
+
+/** Everything the bar shows about the current song. */
+export interface BarSong {
+  source: Source | null;
+  playing: boolean;
+  title: string;
+  artist: string;
+  artwork: string; // a picture link, "" for none
+  currentTime: number;
+  duration: number;
+}
+
+interface PlayerBarOptions {
+  onCommand: (action: "toggle" | "next" | "prev") => void;
+  onSeek: (seconds: number) => void;
+  onVolume: (volume: number) => void;
+  onShuffle: () => void;
+  onRepeat: () => void;
+  onFx: (change: Partial<FxState>) => void;
+  onOpenFx: () => void;
+  onExpand: () => void;
+  onPin: () => void;
+}
+
+const NOTICE_MS = 5000;
+
+/** A music note, for songs without a cover. */
+const NO_COVER =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 48 48' fill='%239a9aa3'%3E%3Cpath d='M12 3v10.6A4 4 0 1 0 14 17V7h4V3z'/%3E%3C/svg%3E";
+
+/** The bottom bar. In compact mode this is the whole window. */
+export class PlayerBar {
+  private readonly art = make("img", { className: "art", alt: "", src: NO_COVER });
+  private artwork = ""; // the last picture link we got, even if it did not load
+  private readonly badge = make("span", { className: "badge" });
+  private readonly title = make("strong");
+  private readonly artist = make("span", { className: "artist" });
+  private readonly notice = make("span", { className: "notice", role: "status" });
+  private readonly shuffle = make("button", { className: "icon local-only", title: "Shuffle", ariaLabel: "Shuffle" });
+  private readonly prev = make("button", { className: "icon", title: "Previous", ariaLabel: "Previous" });
+  private readonly toggle = make("button", { className: "icon big", title: "Play", ariaLabel: "Play" });
+  private readonly next = make("button", { className: "icon", title: "Next", ariaLabel: "Next" });
+  private readonly repeat = make("button", { className: "icon local-only", title: "Repeat", ariaLabel: "Repeat" });
+  private readonly elapsed = make("time");
+  private readonly seek = make("input", { type: "range", min: "0", max: "0", step: "0.5", ariaLabel: "Position in the song" });
+  private readonly total = make("time");
+  private readonly fxBadge = make("button", { className: "fx-badge", title: "Open the effects" });
+  private readonly volume = make("input", { type: "range", min: "0", max: "1", step: "0.01", ariaLabel: "Volume" });
+  private readonly slowChip = make("button", { className: "chip" }, "Slowed + Reverb");
+  private readonly blendChip = make("button", { className: "chip" }, "Blend");
+  private readonly pin = make("button", { className: "chip", title: "Keep on top of other windows" }, "On top");
+  private readonly expand = make("button", { className: "chip", title: "Back to the full window" }, "Expand");
+  private seeking = false;
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(root: HTMLElement, options: PlayerBarOptions) {
+    setIcon(this.shuffle, "shuffle");
+    setIcon(this.prev, "prev");
+    setIcon(this.toggle, "play");
+    setIcon(this.next, "next");
+    setIcon(this.repeat, "repeat");
+    const speaker = make("span", { className: "icon speaker" });
+    setIcon(speaker, "volume");
+
+    this.shuffle.onclick = options.onShuffle;
+    this.repeat.onclick = options.onRepeat;
+    this.prev.onclick = () => options.onCommand("prev");
+    this.toggle.onclick = () => options.onCommand("toggle");
+    this.next.onclick = () => options.onCommand("next");
+    this.fxBadge.onclick = options.onOpenFx;
+    this.expand.onclick = options.onExpand;
+    this.pin.onclick = options.onPin;
+    this.slowChip.onclick = () => {
+      const on = this.slowChip.getAttribute("aria-pressed") === "true";
+      options.onFx({ ...ROOM_PRESETS[on ? "Off" : "Slowed + Reverb"] });
+    };
+    this.blendChip.onclick = () => options.onFx({ blendEnabled: this.blendChip.getAttribute("aria-pressed") !== "true" });
+
+    // While the knob is held, the song must not pull it away.
+    this.seek.oninput = () => {
+      this.seeking = true;
+      this.elapsed.textContent = formatTime(Number(this.seek.value));
+      fillSlider(this.seek);
+    };
+    this.seek.onchange = () => {
+      this.seeking = false;
+      options.onSeek(Number(this.seek.value));
+    };
+    this.volume.oninput = () => {
+      fillSlider(this.volume);
+      options.onVolume(Number(this.volume.value));
+    };
+    this.art.onerror = () => (this.art.src = NO_COVER);
+
+    root.append(
+      make("div", { className: "song" }, this.art, make("div", { className: "names" }, make("div", { className: "title" }, this.badge, this.title), this.artist, this.notice)),
+      make(
+        "div",
+        { className: "controls" },
+        make("div", { className: "buttons" }, this.shuffle, this.prev, this.toggle, this.next, this.repeat),
+        make("div", { className: "progress" }, this.elapsed, this.seek, this.total),
+      ),
+      make("div", { className: "right" }, this.fxBadge, speaker, this.volume),
+      make("div", { className: "compact-tools" }, this.slowChip, this.blendChip, this.pin, this.expand),
+    );
+  }
+
+  showSong(song: BarSong): void {
+    this.badge.hidden = song.source === null;
+    this.badge.textContent = song.source === "local" ? "Local" : "YTM";
+    this.badge.dataset.source = song.source ?? "";
+    this.title.textContent = song.title || "Nothing playing";
+    this.title.title = song.title;
+    this.artist.textContent = song.artist;
+    if (song.artwork !== this.artwork) {
+      this.artwork = song.artwork;
+      this.art.src = song.artwork || NO_COVER;
+    }
+    setIcon(this.toggle, song.playing ? "pause" : "play");
+    this.toggle.title = this.toggle.ariaLabel = song.playing ? "Pause" : "Play";
+    this.total.textContent = formatTime(song.duration);
+    this.seek.disabled = song.duration <= 0;
+    this.seek.max = String(song.duration);
+    if (!this.seeking) {
+      this.seek.value = String(song.currentTime);
+      this.elapsed.textContent = formatTime(song.currentTime);
+    }
+    fillSlider(this.seek);
+  }
+
+  showFx(fx: FxState, ytmLimited: boolean): void {
+    const active: string[] = [];
+    const eqOn = fx.preampDb !== 0 || fx.eqDb.some((db) => db !== 0);
+    if (eqOn) active.push(fx.activePreset || "EQ");
+    if (fx.speed !== 1) active.push(`${fx.speed.toFixed(2)}x`);
+    if (fx.reverbMix > 0) active.push("Reverb");
+    if (activeBlendSec(fx) > 0) active.push("Blend");
+    this.fxBadge.hidden = active.length === 0;
+    this.fxBadge.textContent = active.join(" · ");
+    this.fxBadge.classList.toggle("limited", ytmLimited && needsWebAudio(fx));
+    this.slowChip.setAttribute("aria-pressed", String(matchRoomPreset(fx) === "Slowed + Reverb"));
+    this.blendChip.setAttribute("aria-pressed", String(fx.blendEnabled));
+  }
+
+  showModes(shuffle: boolean, repeat: RepeatMode, pinned: boolean): void {
+    this.shuffle.setAttribute("aria-pressed", String(shuffle));
+    this.repeat.setAttribute("aria-pressed", String(repeat !== "off"));
+    this.repeat.dataset.one = String(repeat === "one");
+    this.repeat.title = { off: "Repeat is off", all: "Repeats the list", one: "Repeats this song" }[repeat];
+    this.pin.setAttribute("aria-pressed", String(pinned));
+  }
+
+  showVolume(volume: number): void {
+    this.volume.value = String(volume);
+    fillSlider(this.volume);
+  }
+
+  /** A short message that goes away by itself. */
+  showNotice(text: string): void {
+    this.notice.textContent = text;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => (this.notice.textContent = ""), NOTICE_MS);
+  }
+}
