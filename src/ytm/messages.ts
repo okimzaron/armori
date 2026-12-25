@@ -3,6 +3,8 @@ export interface YtmState {
   ready: boolean; // the page (re)loaded and needs the current settings
   started: boolean; // playback just began, so the other tab must pause
   playing: boolean;
+  finished: boolean; // the song from the "song" order just ended, and the page stopped there
+  videoId: string; // which song this is, "" while an ad plays
   title: string;
   artist: string;
   artworkUrl: string;
@@ -18,4 +20,7 @@ export type ToolsPlace = "loading" | "shown" | "missing";
 export type ToolButton = "local" | "eq" | "popOut";
 
 /** The orders the page accepts. Same list as `transport_script` in ytm.rs. */
-export type YtmAction = "play" | "pause" | "toggle" | "next" | "prev" | "seek" | "volume" | "fx" | "tools";
+export type YtmAction = "play" | "pause" | "toggle" | "next" | "prev" | "seek" | "song" | "volume" | "fx" | "tools";
+
+/** YouTube's name for a song. It goes into a web address, so nothing else may pass. */
+export const isVideoId = (value: unknown): value is string => typeof value === "string" && /^[\w-]{11}$/.test(value);

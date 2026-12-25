@@ -16,7 +16,7 @@ use std::{
 };
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use library::{LibraryState, LocalTrack, Playlist};
+use library::{LibraryState, LocalTrack, Playlist, YtmSong};
 use media_keys::{MediaKeys, NowPlaying};
 use places::{Look, SavedWindow, WindowPlaces, FULL_FILE, FULL_MIN_SIZE, FULL_SIZE};
 use serde::Deserialize;
@@ -81,9 +81,10 @@ fn load_library_state(app: State<App>) -> LibraryState {
 }
 
 #[tauri::command]
-async fn save_playlists(app: State<'_, App>, playlists: Vec<Playlist>) -> Result<(), String> {
+async fn save_playlists(app: State<'_, App>, playlists: Vec<Playlist>, ytm_songs: Vec<YtmSong>) -> Result<(), String> {
     let mut library = app.library.lock().unwrap();
     library.playlists = playlists;
+    library.ytm_songs = ytm_songs;
     library::save_library(&app.library_file(), &library).map_err(|e| e.to_string())
 }
 

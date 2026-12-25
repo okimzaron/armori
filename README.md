@@ -9,6 +9,7 @@ It has no telemetry, does not download or save YouTube music, and keeps everythi
 - **The buttons at the top:** on the YouTube tab, **YouTube | Local**, **EQ** and **Pop out** sit in YouTube Music's own bar, next to its search box. On the Local tab they are in Armori's header. If YouTube ever changes its bar and there is no place for them, that header shows on the YouTube tab too.
 - **YouTube Music:** sign in on the page with your Google account. The sign-in stays on this computer.
 - **Local Music:** press **Add folder**. The `...` button on a song has "Play next" and your playlists. Removing a folder or playlist never deletes a file.
+- **Playlists** can mix both kinds of songs. While a song plays, press the add button next to the volume and pick a playlist, or make a new one. Your playlists are on the Local tab. Of a YouTube song, Armori only keeps its name, artist, cover link and length. YouTube Music still plays it, so it needs the internet, and ads can come first.
 - **EQ:** 10-band EQ, speed, reverb, presets, and Blend (0 to 12 seconds). Changes are heard right away and stay on for every new song. The ready-made **Slowed + Reverb** sound is in there too.
 - **Pop out**: a small player that can stay on top of other windows. Drag its edges to make it bigger; it remembers its size. It has its own **EQ** and **Lyrics** buttons. The same kind of icon in it pops back in.
 - **Full screen:** drag the small player to the screen you want, then press its full screen icon, press F11, or double-click the cover. Esc or F11 goes back. The next pop out fills that same screen again, unless it is unplugged.
@@ -25,7 +26,7 @@ It has no telemetry, does not download or save YouTube music, and keeps everythi
 | Speed, with or without the lower pitch | Yes | Yes |
 | Blend | Two songs overlap | A song plays to its end and echoes over the start of the next one. Silence at the end is skipped |
 
-YouTube Music never plays two songs at once, so it cannot truly overlap them. Ads are never blended.
+YouTube Music never plays two songs at once, so it cannot truly overlap them. In a mixed playlist, a YouTube song and a local song do not overlap either. Ads are never blended.
 
 **When YouTube blocks the effects:** EQ and reverb only work while YouTube lets the browser process the sound. If a song comes through silent, the app reloads the page, plays that song again without EQ and reverb, and says so in the EQ panel. Speed keeps working. EQ, reverb and Blend are tried again the next time you start the app.
 
@@ -93,6 +94,7 @@ node tools/check_local.mjs C:\temp\test-songs     # effects and Blend
 node tools/check_lyrics.mjs                       # lyrics, with one public song on lrclib.net
 node tools/check_lists.mjs C:\temp\test-songs     # playlists, queue, media keys
 node tools/check_ytm.mjs                          # YouTube Music, with public songs
+node tools/check_mix.mjs                          # a playlist with both kinds of songs
 node tools/check_window.mjs                       # our buttons on YouTube, small player, full screen, sign-in page
 node tools/check_fallback.mjs                     # a silent YouTube song (run this last)
 ```

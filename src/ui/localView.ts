@@ -7,10 +7,25 @@ export interface Playlist {
   trackIds: string[];
 }
 
+/** A YouTube song in a playlist. Same fields as `YtmSong` in library.rs. */
+export interface YtmSong {
+  videoId: string;
+  title: string;
+  artist: string;
+  artworkUrl: string;
+  durationMs: number;
+}
+
+/** The same song as a row and a place in the queue. */
+function ytmTrack(song: YtmSong): LocalTrack {
+  return { ...song, id: `yt:${song.videoId}`, path: "", album: "", folder: "", modifiedMs: 0 };
+}
+
 /** Same fields as `LibraryState` in library.rs. */
 export interface LibraryState {
   folders: string[];
   playlists: Playlist[];
+  ytmSongs: YtmSong[]; // the ones in the playlists
   tracks: LocalTrack[];
 }
 
@@ -22,16 +37,17 @@ interface LocalViewOptions {
   getUpNext: () => LocalTrack[];
   onPickFolders: () => void;
   onFolders: (folders: string[]) => void; // also used to scan again
-  onPlaylists: (playlists: Playlist[]) => void;
+  onPlaylists: (playlists: Playlist[], ytmSongs: YtmSong[]) => void;
 }
 
 const ALL = "All songs";
 const UP_NEXT = "Up next";
+const newName = (number: number) => (number === 1 ? "My mix" : `My mix ${number}`);
 const ROW_HEIGHT = 48; // keep the same as .track in styles.css
 
 /** The Local Music tab. */
 export class LocalView {
-  private library: LibraryState = { folders: [], playlists: [], tracks: [] };
+  private library: LibraryState = { folders: [], playlists: [], ytmSongs: [], tracks: [] };
   private shown: LocalTrack[] = []; // the rows, after search and sort
   private list: Playlist | typeof ALL | typeof UP_NEXT = ALL;
   private playingId = "";
@@ -94,8 +110,28 @@ export class LocalView {
     else this.drawSidebar(); // its song count
   }
 
+  /** Adds the song that plays now. Without a name it makes a new playlist. Returns what to tell the user. */
+  addPlaying(name: string | null, song: LocalTrack | YtmSong): string {
+    const { playlists, ytmSongs } = this.library;
+    let playlist = playlists.find((p) => p.name === name);
+    if (!playlist) {
+      let number = 1;
+      while (playlists.some((p) => p.name === newName(number))) number++;
+      playlist = { name: newName(number), trackIds: [] };
+      playlists.push(playlist);
+    }
+    const id = "id" in song ? song.id : ytmTrack(song).id;
+    if (playlist.trackIds.includes(id)) return `Already in ${playlist.name}`;
+    playlist.trackIds.push(id);
+    if (!("id" in song) && !ytmSongs.some((known) => known.videoId === song.videoId)) ytmSongs.push(song);
+    this.playlistsChanged();
+    return `Added to ${playlist.name}`;
+  }
+
   private playlistsChanged(): void {
-    this.options.onPlaylists(this.library.playlists);
+    const used = new Set(this.library.playlists.flatMap((playlist) => playlist.trackIds));
+    this.library.ytmSongs = this.library.ytmSongs.filter((song) => used.has(ytmTrack(song).id));
+    this.options.onPlaylists(this.library.playlists, this.library.ytmSongs);
     this.refresh();
   }
 
@@ -107,7 +143,7 @@ export class LocalView {
     } else if (this.list === UP_NEXT) {
       songs = this.options.getUpNext();
     } else {
-      const byTrackId = new Map(this.library.tracks.map((track) => [track.id, track]));
+      const byTrackId = new Map([...this.library.tracks, ...this.library.ytmSongs.map(ytmTrack)].map((track) => [track.id, track]));
       songs = this.list.trackIds.flatMap((id) => byTrackId.get(id) ?? []);
     }
     this.sort.disabled = this.list !== ALL; // Playlists keep their own order.
@@ -120,7 +156,7 @@ export class LocalView {
   private emptyText(): string {
     if (this.search.value.trim()) return "No songs match that search.";
     if (this.list === UP_NEXT) return "Nothing up next. Play a song to fill this list.";
-    if (this.list !== ALL) return "This playlist is empty. Use the ... button on a song to add it.";
+    if (this.list !== ALL) return "This playlist is empty. Use the ... button on a song, or the add button next to the volume while a song plays.";
     if (this.library.folders.length > 0) return "No songs in these folders. MP3, FLAC, WAV, M4A and OGG files show up here.";
     return "Add a folder to see your music here.";
   }

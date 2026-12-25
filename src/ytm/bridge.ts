@@ -9,13 +9,14 @@ import { echoOutLevels } from "../audio/blend.ts";
 import { activeBlendSec, applySpeed, clampFxState, DEFAULT_FX, needsWebAudio, type FxState } from "../audio/fx.ts";
 import { AudioRack } from "../audio/rack.ts";
 import { LatePlayGuard, QuietEnding, SilenceWatch } from "./guards.ts";
-import type { ToolButton, YtmAction, YtmState } from "./messages.ts";
+import { isVideoId, type ToolButton, type YtmAction, type YtmState } from "./messages.ts";
 import { BarTools } from "./tools.ts";
 
 /** The parts of YouTube's own player that we use. All may be missing one day. */
 interface YouTubePlayer extends HTMLElement {
   playVideo?(): void;
   pauseVideo?(): void;
+  seekTo?(seconds: number, allowSeekAhead: boolean): void;
   setVolume?(percent: number): void;
   unMute?(): void;
   getVideoData?(): { video_id?: string };
@@ -32,6 +33,8 @@ declare global {
 const TICK_MS = 250;
 const BLEND_TICK_MS = 50;
 const MIN_ECHO_SEC = 3;
+const SONG_END_SEC = 0.4; // Stop this early, before YouTube goes on by itself.
+const OPEN_SONG_MS = 2000;
 const BLOCKED_KEY = "player-bridge-webaudio-blocked"; // kept until the app closes
 
 function startBridge(): void {
@@ -105,7 +108,9 @@ function startBridge(): void {
     // With Blend on, do not wait through the silence after a fade-out.
     const secondsLeft = (video.duration - video.currentTime) / fx.speed;
     const over = quietEnding.check(samples, video.volume, TICK_MS, secondsLeft, activeBlendSec(fx));
-    if (over && !isAd() && secondsLeft > 0.5) video.currentTime = video.duration - 0.1;
+    if (!over || isAd() || secondsLeft <= 0.5) return;
+    if (isWantedSong()) finishSong();
+    else video.currentTime = video.duration - 0.1;
   }
 
   /** Never leave a song muted: when only silence comes through, play it without the effects chain. */
@@ -117,6 +122,28 @@ function startBridge(): void {
     const watch = new URLSearchParams({ ...(song && { v: song }), ...(list && { list }) });
     if (song) location.assign(`/watch?${watch}`);
     else location.reload();
+  }
+
+  // ---- One song for a playlist of the app, which decides itself what comes next
+
+  let wantedSong = "";
+  const playerSong = () => player()?.getVideoData?.().video_id ?? "";
+  const pageSong = () => new URLSearchParams(location.search).get("v") ?? "";
+  const isWantedSong = () => wantedSong !== "" && playerSong() === wantedSong && !isAd();
+  const isAtEnd = () => video !== null && video.duration - video.currentTime <= SONG_END_SEC * Math.max(1, fx.speed);
+
+  function finishSong(): void {
+    pause();
+    report({ finished: true });
+  }
+
+  function openSong(id: string): void {
+    // This is how the page itself goes to a song: at once, without loading everything again.
+    const detail = { endpoint: { watchEndpoint: { videoId: id } } };
+    document.querySelector("ytmusic-app")?.dispatchEvent(new CustomEvent("yt-navigate", { bubbles: true, composed: true, detail }));
+    setTimeout(() => {
+      if (wantedSong === id && pageSong() !== id) location.assign(`/watch?v=${id}`);
+    }, OPEN_SONG_MS);
   }
 
   // ---- Volume: the page's own volume times the fade-in of Blend
@@ -150,12 +177,14 @@ function startBridge(): void {
 
   // ---- Reports to the bottom bar
 
-  function report(edge: { ready?: boolean; started?: boolean; press?: ToolButton } = {}): void {
+  function report(edge: { ready?: boolean; started?: boolean; finished?: boolean; press?: ToolButton } = {}): void {
     const song = navigator.mediaSession.metadata;
     const state: YtmState = {
       ready: edge.ready ?? false,
       started: edge.started ?? false,
       playing: video !== null && !video.paused && !video.ended,
+      finished: edge.finished ?? false,
+      videoId: isAd() ? "" : playerSong(),
       title: song?.title ?? "",
       artist: song?.artist ?? "",
       artworkUrl: song?.artwork.at(-1)?.src ?? "",
@@ -200,8 +229,10 @@ function startBridge(): void {
     found.addEventListener("timeupdate", () => {
       // This also comes on time while the tab is hidden. The timers below do not.
       applyBlend();
-      report();
+      if (isWantedSong() && !found.paused && isAtEnd()) finishSong();
+      else report();
     });
+    found.addEventListener("ended", () => isWantedSong() && finishSong());
     for (const event of ["pause", "ended", "seeked"]) found.addEventListener(event, () => report());
     applySpeed(found, fx);
     if (!found.paused) started(); // It began before we were listening.
@@ -210,6 +241,7 @@ function startBridge(): void {
 
   function play(): void {
     latePlay.allow();
+    if (isWantedSong() && isAtEnd()) seek(0);
     const target = player();
     if (target?.playVideo) target.playVideo();
     else video?.play().catch(() => {});
@@ -219,6 +251,13 @@ function startBridge(): void {
     latePlay.paused(performance.now());
     player()?.pauseVideo?.();
     video?.pause();
+  }
+
+  /** A song that stopped at its end only goes back when YouTube's own player is asked to. */
+  function seek(seconds: number): void {
+    const target = player();
+    if (target?.seekTo && !isAd()) target.seekTo(seconds, true);
+    else if (video) video.currentTime = seconds;
   }
 
   const actions: Record<YtmAction, (value: unknown) => void> = {
@@ -234,7 +273,15 @@ function startBridge(): void {
       skip("previoustrack", "ytmusic-player-bar .previous-button");
     },
     seek: (value) => {
-      if (video && typeof value === "number" && Number.isFinite(value)) video.currentTime = value;
+      if (typeof value === "number" && Number.isFinite(value)) seek(value);
+    },
+    song: (value) => {
+      wantedSong = isVideoId(value) ? value : "";
+      if (!wantedSong) return;
+      latePlay.allow();
+      if (pageSong() !== wantedSong) return openSong(wantedSong);
+      if (video && !isAd() && video.currentTime > 1) seek(0);
+      play();
     },
     volume: (value) => {
       if (typeof value !== "number") return;

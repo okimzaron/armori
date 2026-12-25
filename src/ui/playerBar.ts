@@ -23,6 +23,7 @@ interface PlayerBarOptions {
   onRepeat: () => void;
   onFx: (change: Partial<FxState>) => void;
   onOpenFx: () => void;
+  onAddTo: (playlist: string | null) => void; // null: a new playlist
   onPanel: (panel: CompactPanel) => void;
   onFullScreen: () => void;
   onUpdate: () => Promise<unknown>; // only comes back when the update failed
@@ -51,6 +52,7 @@ export class PlayerBar {
   private readonly elapsed = make("time");
   private readonly seek = make("input", { type: "range", min: "0", max: "0", step: "0.5", ariaLabel: "Position in the song" });
   private readonly total = make("time");
+  private readonly addTo = make("select", { title: "Add this song to a playlist", ariaLabel: "Add this song to a playlist" });
   private readonly fxBadge = make("button", { className: "fx-badge", title: "Open the EQ" });
   private readonly update = make("button", { className: "chip update", hidden: true });
   private readonly volume = make("input", { type: "range", min: "0", max: "1", step: "0.01", ariaLabel: "Volume" });
@@ -78,6 +80,13 @@ export class PlayerBar {
     this.toggle.onclick = () => options.onCommand("toggle");
     this.next.onclick = () => options.onCommand("next");
     this.fxBadge.onclick = options.onOpenFx;
+    const addIcon = make("span", { className: "icon" });
+    setIcon(addIcon, "add");
+    this.addTo.onchange = () => {
+      options.onAddTo(this.addTo.selectedOptions[0].dataset.name ?? null);
+      this.addTo.value = "";
+    };
+    this.showPlaylists([]);
     this.update.onclick = async () => {
       this.update.disabled = true;
       await options.onUpdate();
@@ -117,7 +126,7 @@ export class PlayerBar {
         make("div", { className: "buttons" }, this.shuffle, this.prev, this.toggle, this.next, this.repeat),
         make("div", { className: "progress" }, this.elapsed, this.seek, this.total),
       ),
-      make("div", { className: "right" }, this.fxBadge, this.update, speaker, this.volume),
+      make("div", { className: "right" }, this.fxBadge, this.update, make("div", { className: "add-to" }, addIcon, this.addTo), speaker, this.volume),
       make("div", { className: "compact-tools" }, this.eqChip, this.lyricsChip, this.blendChip, this.pin, this.fullScreen, this.popIn),
     );
   }
@@ -168,6 +177,23 @@ export class PlayerBar {
     this.lyricsChip.setAttribute("aria-pressed", String(panel === "lyrics"));
     setIcon(this.fullScreen, fullScreen ? "leaveFullScreen" : "fullScreen");
     this.fullScreen.title = this.fullScreen.ariaLabel = fullScreen ? "Leave full screen (Esc)" : "Full screen (F11)";
+  }
+
+  /** The browser draws this list as its own small window, so it also shows over the YouTube page. */
+  showPlaylists(names: string[]): void {
+    const options = names.map((name) => {
+      const option = make("option", { value: `list ${name}` }, name);
+      option.dataset.name = name;
+      return option;
+    });
+    const heading = make("option", { value: "", disabled: true, hidden: true }, "Add to playlist");
+    this.addTo.replaceChildren(heading, ...options, make("option", { value: "new" }, "New playlist"));
+    this.addTo.value = "";
+  }
+
+  /** Off while there is no song to add, such as during an ad. */
+  allowAdding(allowed: boolean): void {
+    this.addTo.disabled = !allowed;
   }
 
   showVolume(volume: number): void {

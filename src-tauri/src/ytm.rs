@@ -14,6 +14,8 @@ pub struct YtmState {
     pub ready: bool,   // the page (re)loaded and needs the current settings
     pub started: bool, // playback just began, so the other tab must pause
     pub playing: bool,
+    pub finished: bool,   // the song our playlist asked for just ended
+    pub video_id: String, // empty while an ad plays
     pub title: String,
     pub artist: String,
     pub artwork_url: String,
@@ -37,6 +39,9 @@ impl YtmState {
         for text in [&mut self.title, &mut self.artist] {
             *text = text.chars().filter(|c| !c.is_control()).take(300).collect();
         }
+        if !is_video_id(&self.video_id) {
+            self.video_id.clear();
+        }
         if !is_artwork_url(&self.artwork_url) {
             self.artwork_url.clear();
         }
@@ -56,6 +61,10 @@ impl YtmState {
         }
         self
     }
+}
+
+fn is_video_id(text: &str) -> bool {
+    text.len() == 11 && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 fn is_artwork_url(text: &str) -> bool {
@@ -83,11 +92,11 @@ pub fn is_allowed_page(url: &Url) -> bool {
 }
 
 /// The line of JavaScript that carries a button press into the page.
-/// None when the action is not on the list.
+/// None when the action is not on the list, or when "song" names something else than a song.
 pub fn transport_script(action: &str, value: &serde_json::Value) -> Option<String> {
-    let known = ["play", "pause", "toggle", "next", "prev", "seek", "volume", "fx", "tools"];
-    known
-        .contains(&action)
+    let known = ["play", "pause", "toggle", "next", "prev", "seek", "song", "volume", "fx", "tools"];
+    let value_fits = action != "song" || value.is_null() || value.as_str().is_some_and(is_video_id);
+    (known.contains(&action) && value_fits)
         .then(|| format!("window.__playerBridge?.({}, {});", serde_json::json!(action), value))
 }
 
@@ -126,12 +135,13 @@ mod tests {
             duration: -4.0,
             fx_mode: "<script>".into(),
             press: "quit".into(),
+            video_id: "a\"b/c?d&e=f".into(),
             ..Default::default()
         }
         .cleaned();
         assert_eq!(state.title.len(), 300);
         assert_eq!(state.artist, "AB");
-        assert_eq!(state.artwork_url, "");
+        assert_eq!((state.artwork_url.as_str(), state.video_id.as_str()), ("", ""));
         assert_eq!((state.current_time, state.duration), (0.0, 0.0));
         assert_eq!(state.fx_mode, "direct");
         assert_eq!((state.tools.as_str(), state.press.as_str()), ("missing", ""));
@@ -145,5 +155,10 @@ mod tests {
         let tricky = transport_script("fx", &serde_json::json!("\");alert(1)//")).unwrap();
         assert_eq!(tricky, r#"window.__playerBridge?.("fx", "\");alert(1)//");"#);
         assert!(transport_script("eval", &serde_json::Value::Null).is_none());
+        assert!(transport_script("song", &serde_json::json!("dQw4w9WgXcQ")).is_some());
+        assert!(transport_script("song", &serde_json::Value::Null).is_some());
+        for wrong in ["dQw4w9WgXc", "dQw4w9WgXcQ&list=1", "/a/b/c/d/ef", "https://x.y"] {
+            assert!(transport_script("song", &serde_json::json!(wrong)).is_none(), "{wrong}");
+        }
     }
 }

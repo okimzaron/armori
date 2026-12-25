@@ -246,6 +246,12 @@ body[data-source="ytm"] .local-only { visibility: hidden; }
 .right input { width: 90px; flex: none; }
 .fx-badge { min-width: 0; padding: 3px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--accent); }
 .fx-badge.limited { color: #ffd08a; }
+/* An icon with the real list lying over it, unseen. */
+.add-to { position: relative; flex: none; }
+.add-to select { position: absolute; inset: 0; width: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.add-to:has(select:hover) .icon { background: var(--raised); }
+.add-to:has(select:focus-visible) .icon { outline: 2px solid var(--accent); }
+.add-to:has(select:disabled) { opacity: 0.4; }
 .compact-tools { display: none; }
 
 /* ---- Lyrics */

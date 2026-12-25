@@ -34,7 +34,7 @@ const setBlend = (on) => shell.eval(`(() => { const box = [...document.querySele
 // ---- The page must not reach anything on this computer
 const refused = await ytm.eval(`(async () => {
   const id = "89fd9af9f478159f", result = {};
-  const tries = { scan_music_folders: { folders: ["C:\\\\"] }, load_library_state: {}, pick_music_folders: {}, save_playlists: { playlists: [] },
+  const tries = { scan_music_folders: { folders: ["C:\\\\"] }, load_library_state: {}, pick_music_folders: {}, save_playlists: { playlists: [], ytmSongs: [] },
     get_track_artwork: { id }, ytm_transport: { action: "pause", value: null }, set_ytm_area: { area: null }, get_track_lyrics: { id },
     set_window: { look: { compact: true, panel: false, fullScreen: true, onTop: true } },
     now_playing: { song: {} }, install_update: {}, "plugin:dialog|open": { options: {} }, "plugin:event|listen": { event: "x", target: { kind: "Any" }, handler: 1 },

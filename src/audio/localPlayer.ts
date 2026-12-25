@@ -2,7 +2,7 @@ import { buildOrder, computeCrossfadeWindow, fadeCurves, pickNextIndex, type Rep
 import { activeBlendSec, applySpeed, DEFAULT_FX, type FxState } from "./fx.ts";
 import { AudioRack } from "./rack.ts";
 
-/** One song from the library. Same fields as `LocalTrack` in library.rs. */
+/** One song from the library. Same fields as `LocalTrack` in library.rs, plus YouTube's. */
 export interface LocalTrack {
   id: string;
   path: string;
@@ -12,6 +12,9 @@ export interface LocalTrack {
   durationMs: number;
   folder: string;
   modifiedMs: number;
+  /** Only a YouTube song in a playlist has these. It has no file: the YouTube page plays it. */
+  videoId?: string;
+  artworkUrl?: string;
 }
 
 export interface LocalState {
@@ -36,6 +39,8 @@ const QUICK_FADE_SEC = 0.02; // Stops clicks when a song is cut off.
  * fades out. Both decks go through the same effects:
  *   deck A -> its volume --\
  *   deck B -> its volume ----> AudioRack -> speakers
+ * When a YouTube song is up, both decks stay silent and `onYouTubeSong` is called.
+ * `youTubeDone` then goes on with the queue.
  */
 export class LocalPlayer {
   readonly rack: AudioRack;
@@ -55,6 +60,7 @@ export class LocalPlayer {
 
   onStateChange: (state: LocalState) => void = () => {};
   onError: (message: string) => void = () => {};
+  onYouTubeSong: (track: LocalTrack) => void = () => {};
 
   constructor(ctx: AudioContext, songUrl: (track: LocalTrack) => string) {
     this.ctx = ctx;
@@ -80,6 +86,12 @@ export class LocalPlayer {
 
   play(): void {
     if (this.active.index === null) return;
+    const track = this.queue[this.active.index];
+    if (track.videoId) {
+      this.pause();
+      this.onYouTubeSong(track);
+      return;
+    }
     this.wantsToPlay = true;
     clearTimeout(this.restTimer);
     void this.ctx.resume();
@@ -202,7 +214,7 @@ export class LocalPlayer {
     if (deck.index === index) return;
     deck.audio.pause();
     deck.index = index;
-    if (index === null) {
+    if (index === null || this.queue[index].videoId) {
       deck.audio.removeAttribute("src");
       deck.audio.load(); // Lets go of the old song's memory.
       return;
@@ -235,6 +247,15 @@ export class LocalPlayer {
     this.report();
   }
 
+  /** The YouTube page finished the queue's song, or could not play it. */
+  youTubeDone(failed: boolean): void {
+    if (this.active.index === null) return;
+    if (!failed) return this.songEnded();
+    this.broken.add(this.active.index);
+    this.onError(`Skipped "${this.queue[this.active.index].title}": YouTube Music could not play it`);
+    this.skipBroken();
+  }
+
   private songEnded(): void {
     const next = this.pickNext(this.repeat);
     if (next === null) this.stop();
@@ -252,7 +273,10 @@ export class LocalPlayer {
       this.preloadNext();
       return;
     }
-    if (!this.wantsToPlay) return;
+    if (this.wantsToPlay) this.skipBroken();
+  }
+
+  private skipBroken(): void {
     const next = this.pickNext(this.repeat);
     if (next === null) {
       if (this.broken.size === this.queue.length) this.onError("None of these songs could be played");

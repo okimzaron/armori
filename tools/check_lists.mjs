@@ -23,7 +23,7 @@ const windows = (press) => {
   return execFileSync("powershell", args, { encoding: "utf8" }).trim();
 };
 
-await page.eval(`__TAURI_INTERNALS__.invoke("save_playlists", { playlists: [] })`);
+await page.eval(`__TAURI_INTERNALS__.invoke("save_playlists", { playlists: [], ytmSongs: [] })`);
 await page.eval(`__TAURI_INTERNALS__.invoke("scan_music_folders", { folders: [${JSON.stringify(folder)}] })`);
 await page.eval(`localStorage.setItem("settings", JSON.stringify({ tab: "local" }))`);
 await page.send("Page.reload");
@@ -58,6 +58,6 @@ answer = windows("next");
 check("the next media key works", answer.includes("4 Short tone") && (await title()) === "4 Short tone", answer);
 await run(`const b = document.querySelector(".icon.big"); if (b.title === "Pause") b.click();`);
 
-await page.eval(`__TAURI_INTERNALS__.invoke("save_playlists", { playlists: [] })`);
+await page.eval(`__TAURI_INTERNALS__.invoke("save_playlists", { playlists: [], ytmSongs: [] })`);
 check("no page errors", page.logs.length === 0, page.logs);
 finish();

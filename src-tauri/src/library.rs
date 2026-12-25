@@ -39,6 +39,7 @@ pub struct LocalTrack {
     pub modified_ms: u64,
 }
 
+/// A playlist can hold both kinds of songs. A YouTube song's id is "yt:" and its video id.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Playlist {
@@ -46,11 +47,23 @@ pub struct Playlist {
     pub track_ids: Vec<String>,
 }
 
+/// What a playlist needs to show and ask for a YouTube song. Never its sound.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct YtmSong {
+    pub video_id: String,
+    pub title: String,
+    pub artist: String,
+    pub artwork_url: String,
+    pub duration_ms: u64,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LibraryState {
     pub folders: Vec<String>,
     pub playlists: Vec<Playlist>,
+    pub ytm_songs: Vec<YtmSong>,
     pub tracks: Vec<LocalTrack>,
 }
 
@@ -307,11 +320,21 @@ mod tests {
         assert_eq!(load_library(&file), LibraryState::default());
         let state = LibraryState {
             folders: vec!["C:\\Music".into()],
-            playlists: vec![Playlist { name: "Gym".into(), track_ids: vec!["1".into()] }],
+            playlists: vec![Playlist { name: "Gym".into(), track_ids: vec!["1".into(), "yt:dQw4w9WgXcQ".into()] }],
+            ytm_songs: vec![YtmSong {
+                video_id: "dQw4w9WgXcQ".into(),
+                title: "Song".into(),
+                artist: "Singer".into(),
+                artwork_url: String::new(),
+                duration_ms: 213_000,
+            }],
             tracks: vec![],
         };
         save_library(&file, &state).unwrap();
         assert_eq!(load_library(&file), state);
+        // Version 0.4.0 and older saved no YouTube songs.
+        fs::write(&file, r#"{"folders":[],"playlists":[{"name":"Old","trackIds":["1"]}],"tracks":[]}"#).unwrap();
+        assert_eq!(load_library(&file).playlists[0].name, "Old");
         fs::write(&file, "{ broken").unwrap();
         assert_eq!(load_library(&file), LibraryState::default());
         assert_eq!(fs::read_to_string(dir.path().join("library.damaged.json")).unwrap(), "{ broken");

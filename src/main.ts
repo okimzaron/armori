@@ -8,7 +8,7 @@ import { loadSettings, saveSettings, type CompactPanel } from "./settings.ts";
 import { byId, setIcon } from "./ui/dom.ts";
 import { FxPanel } from "./ui/fxPanel.ts";
 import { LyricsPanel } from "./ui/lyricsPanel.ts";
-import { LocalView, type LibraryState } from "./ui/localView.ts";
+import { LocalView, type LibraryState, type YtmSong } from "./ui/localView.ts";
 import { PlayerBar, type BarSong } from "./ui/playerBar.ts";
 import type { ToolsPlace, YtmState } from "./ytm/messages.ts";
 
@@ -43,7 +43,10 @@ const ytm = new YtmController((action, value) => void call("ytm_transport", { ac
 const handoff = new Handoff({ local: () => local.pause(), ytm: () => ytm.command("pause") });
 
 local.onStateChange = (state) => {
-  if (state.playing && !localWasPlaying) handoff.started("local");
+  if (state.playing && !localWasPlaying) {
+    ytm.releaseSong();
+    handoff.started("local");
+  }
   localWasPlaying = state.playing;
   if ((state.track?.id ?? "") !== artwork.id) void loadArtwork(state.track);
   view.setPlaying(state.track?.id ?? "");
@@ -51,6 +54,14 @@ local.onStateChange = (state) => {
 };
 let localWasPlaying = false;
 local.onError = (message) => bar.showNotice(message);
+
+// A playlist can hold both kinds of songs. The local player keeps the queue, and
+// the YouTube page plays one song of it at a time.
+local.onYouTubeSong = (track) => {
+  handoff.active = "ytm";
+  ytm.playSong(track.videoId!, { title: track.title, artist: track.artist, artworkUrl: track.artworkUrl ?? "" });
+};
+ytm.onSongDone = (failed) => local.youTubeDone(failed);
 
 ytm.onStarted = () => handoff.started("ytm");
 ytm.onStateChange = () => {
@@ -71,7 +82,7 @@ let artwork = { id: "", url: "" };
 async function loadArtwork(track: LocalTrack | null): Promise<void> {
   const id = track?.id ?? "";
   artwork = { id, url: "" };
-  const url = track && (await call<string | null>("get_track_artwork", { id }));
+  const url = track && (track.videoId ? "" : await call<string | null>("get_track_artwork", { id }));
   if (artwork.id !== id) return; // Another song started in the meantime.
   artwork.url = url ?? "";
   showSong();
@@ -79,7 +90,12 @@ async function loadArtwork(track: LocalTrack | null): Promise<void> {
 
 /** Buttons, media keys and the tray all come through here. */
 function command(action: "play" | "pause" | "toggle" | "next" | "prev"): void {
-  if ((handoff.active ?? settings.tab) === "local") local[action]();
+  const skipInQueue = ytm.queueSong !== "" && (action === "next" || action === "prev");
+  if (skipInQueue && action === "prev" && ytm.state.currentTime > 3) ytm.seek(0);
+  else if (skipInQueue) {
+    if (action === "next") ytm.command("pause"); // this may have been the last song
+    local[action]();
+  } else if ((handoff.active ?? settings.tab) === "local") local[action]();
   else ytm.command(action);
 }
 
@@ -103,8 +119,17 @@ function showSong(): void {
   const song = currentSong();
   bar.showSong(song);
   showLyrics(song);
-  document.body.dataset.source = song.source ?? settings.tab;
+  bar.allowAdding(playingNow() !== null);
+  // Shuffle and repeat are for our own queue. YouTube Music has its own buttons for them.
+  document.body.dataset.source = ytm.queueSong ? "local" : (song.source ?? settings.tab);
   tellWindows(song);
+}
+
+/** The current song as something a playlist can keep. */
+function playingNow(): LocalTrack | YtmSong | null {
+  if (handoff.active === "local") return local.getState().track;
+  const { videoId, title, artist, artworkUrl, duration } = ytm.state;
+  return videoId && title && duration > 0 ? { videoId, title, artist, artworkUrl, durationMs: Math.round(duration * 1000) } : null;
 }
 
 let toldWindows = "";
@@ -166,6 +191,10 @@ const bar = new PlayerBar(byId("bar"), {
   },
   onFx: changeFx,
   onOpenFx: () => setFxOpen(!settings.fxOpen),
+  onAddTo: (playlist) => {
+    const song = playingNow();
+    if (song) bar.showNotice(view.addPlaying(playlist, song));
+  },
   onPanel: setCompactPanel,
   onFullScreen: toggleFullScreen,
   onUpdate: () => call("install_update"),
@@ -215,7 +244,10 @@ const view = new LocalView({
     if (picked.length > 0) await scan([...new Set([...folders, ...picked])]);
   },
   onFolders: (wanted) => void scan(wanted),
-  onPlaylists: (playlists) => void call("save_playlists", { playlists }),
+  onPlaylists: (playlists, ytmSongs) => {
+    bar.showPlaylists(playlists.map((playlist) => playlist.name));
+    void call("save_playlists", { playlists, ytmSongs });
+  },
 });
 
 let folders: string[] = [];
@@ -387,5 +419,6 @@ const library = await call<LibraryState>("load_library_state");
 if (library) {
   folders = library.folders;
   view.setLibrary(library);
+  bar.showPlaylists(library.playlists.map((playlist) => playlist.name));
   if (folders.length > 0) void scan(folders); // Finds new songs. Unchanged ones are not read again.
 }
