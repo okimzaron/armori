@@ -40,7 +40,6 @@ const NO_COVER =
 export class PlayerBar {
   private readonly art = make("img", { className: "art", alt: "", src: NO_COVER });
   private artwork = ""; // the last picture link we got, even if it did not load
-  private readonly badge = make("span", { className: "badge" });
   private readonly title = make("strong");
   private readonly artist = make("span", { className: "artist" });
   private readonly notice = make("span", { className: "notice", role: "status" });
@@ -111,7 +110,7 @@ export class PlayerBar {
     this.art.onerror = () => (this.art.src = NO_COVER);
 
     root.append(
-      make("div", { className: "song" }, this.art, make("div", { className: "names" }, make("div", { className: "title" }, this.badge, this.title), this.artist, this.notice)),
+      make("div", { className: "song" }, this.art, make("div", { className: "names" }, make("div", { className: "title" }, this.title), this.artist, this.notice)),
       make(
         "div",
         { className: "controls" },
@@ -124,9 +123,6 @@ export class PlayerBar {
   }
 
   showSong(song: BarSong): void {
-    this.badge.hidden = song.source === null;
-    this.badge.textContent = song.source === "local" ? "Local" : "YTM";
-    this.badge.dataset.source = song.source ?? "";
     this.title.textContent = song.title || "Nothing playing";
     this.title.title = song.title;
     this.artist.textContent = song.artist;

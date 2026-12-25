@@ -2,7 +2,7 @@
 
 A small Windows 11 app with two tabs: **YouTube Music** (the real site, with your own sign-in) and **Local Music** (your MP3, FLAC, WAV, M4A and OGG files). One bar at the bottom controls both, and only one of them plays at a time.
 
-It has no telemetry, does not download or save YouTube music, and keeps everything on this computer. It goes online by itself for one thing: to ask GitHub if there is a newer version. The online lyrics lookup is off until you turn it on.
+It has no telemetry, does not download or save YouTube music, and keeps everything on this computer. It goes online by itself for two things: to ask GitHub if there is a newer version, and to look up lyrics while you have them open.
 
 ## Using it
 
@@ -12,7 +12,7 @@ It has no telemetry, does not download or save YouTube music, and keeps everythi
 - **EQ:** 10-band EQ, speed, reverb, presets, and Blend (0 to 12 seconds). Changes are heard right away and stay on for every new song. The ready-made **Slowed + Reverb** sound is in there too.
 - **Pop out**: a small player that can stay on top of other windows. Drag its edges to make it bigger; it remembers its size. It has its own **EQ** and **Lyrics** buttons. The same kind of icon in it pops back in.
 - **Full screen:** drag the small player to the screen you want, then press its full screen icon, press F11, or double-click the cover. Esc or F11 goes back. The next pop out fills that same screen again, unless it is unplugged.
-- **Lyrics:** a file with the song's name and the ending `.lrc` next to the song comes first, then the words saved inside the song. If there are none, and for YouTube Music, press **Look up lyrics online**. From then on Armori sends the title and artist of each song you open lyrics for to lrclib.net, a free public site. **Turn off** under the lyrics stops that. When the lyrics have times, the line being sung lights up, and a click on a line plays from there.
+- **Lyrics:** a file with the song's name and the ending `.lrc` next to the song comes first, then the words saved inside the song. If there are none, and for YouTube Music, Armori looks them up on lrclib.net, a free public site. For that it sends the title and artist of the song, and only while the lyrics are open. When the lyrics have times, the line being sung lights up, and a click on a line plays from there.
 - **Updates:** Armori looks for a new version when it starts and every 4 hours, and downloads it in the background. Press **Update** in the bottom bar to restart into it. If you do not, it goes in when you quit. The menu of the icon by the clock shows which version you have.
 - **X** hides the window while the music goes on. Click the Armori icon by the clock to bring it back (Windows may keep it behind the `^`). To close the app, right-click that icon and choose **Quit**.
 - Media keys and the Windows volume pop-up work for both tabs.

@@ -17,7 +17,6 @@ export interface Settings {
   compactOnTop: boolean;
   compactPanel: CompactPanel;
   compactFullScreen: boolean;
-  lyricsOnline: boolean; // may look up lyrics on lrclib.net
   repeat: RepeatMode;
   shuffle: boolean;
   sort: SortKey;
@@ -54,7 +53,6 @@ export function parseSettings(text: string | null): Settings {
     compactOnTop: raw.compactOnTop !== false,
     compactPanel: oneOf(raw.compactPanel, ["none", "eq", "lyrics"], "none"),
     compactFullScreen: raw.compactFullScreen === true,
-    lyricsOnline: raw.lyricsOnline === true,
     repeat: oneOf(raw.repeat, ["off", "all", "one"], "off"),
     shuffle: raw.shuffle === true,
     sort: oneOf(raw.sort, ["title", "artist", "album", "newest"], "title"),

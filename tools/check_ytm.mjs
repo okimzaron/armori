@@ -24,7 +24,7 @@ const until = async (test, seconds) => {
 };
 const command = (action, value = null) => shell.eval(`__TAURI_INTERNALS__.invoke("ytm_transport", { action: "${action}", value: ${JSON.stringify(value)} })`);
 const bar = () =>
-  shell.eval(`({ badge: document.querySelector(".badge").textContent, title: document.querySelector(".title strong").textContent,
+  shell.eval(`({ source: document.body.dataset.source, title: document.querySelector(".title strong").textContent,
     playing: document.querySelector(".icon.big").title === "Pause", art: document.querySelector(".art").src, fx: document.querySelector(".fx-badge").textContent,
     note: !document.querySelector(".note").hidden })`);
 const chip = (name) => shell.eval(`[...document.querySelectorAll("#fx-panel .chip")].find((c) => c.textContent === "${name}").click()`);
@@ -58,7 +58,7 @@ const playing = await until(async () => { const v = await video().catch(() => nu
 if (!playing) await command("play");
 await sleep(1000);
 let now = await bar();
-check("the song shows in the bottom bar", now.playing && now.badge === "YTM" && now.title !== "Nothing playing" && now.art.startsWith("https://"), now);
+check("the song shows in the bottom bar", now.playing && now.source === "ytm" && now.title !== "Nothing playing" && now.art.startsWith("https://"), now);
 check("without effects the sound is left alone", (await ytm.eval("__listen()")) === null);
 
 await preset("Bass Boost");
@@ -107,11 +107,11 @@ check("the music plays on while its tab is hidden", !v.paused, v);
 await shell.eval(`(() => { const s = document.getElementById("search"); s.value = ""; s.oninput(); document.querySelector(".track:nth-child(1) .track-play").click(); })()`);
 await sleep(700);
 now = await bar();
-check("starting a local song pauses YouTube Music", (await video()).paused && now.badge === "Local" && now.playing, now);
+check("starting a local song pauses YouTube Music", (await video()).paused && now.source === "local" && now.playing, now);
 await command("play");
 await sleep(1200);
 now = await bar();
-check("starting YouTube Music pauses the local song", !(await video()).paused && now.badge === "YTM" && now.playing, now);
+check("starting YouTube Music pauses the local song", !(await video()).paused && now.source === "ytm" && now.playing, now);
 
 const before = (await bar()).title;
 await shell.eval(`document.querySelector('button[title="Next"]').click()`);

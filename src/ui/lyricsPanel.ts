@@ -7,12 +7,10 @@ interface LyricsPanelOptions {
   /** The lyrics saved with a local song. */
   getFromFile: (trackId: string) => Promise<string | null | undefined>;
   onSeek: (seconds: number) => void;
-  /** The user allowed or stopped the online lookup. */
-  onOnline: (on: boolean) => void;
 }
 
 /** What we know about the current song so far. */
-type Result = "waiting" | "not allowed" | "no connection" | { file: LyricLine[] } | { found: FoundLyrics[] };
+type Result = "waiting" | "no connection" | { file: LyricLine[] } | { found: FoundLyrics[] };
 
 const FOLLOW_AGAIN_MS = 4000; // after the user scrolled by hand
 const SKIPPING_MS = 500; // Someone who skips through songs should not ask for each one.
@@ -20,7 +18,6 @@ const SKIPPING_MS = 500; // Someone who skips through songs should not ask for e
 /** The words of the song that plays. Lines with a time light up as they are sung. */
 export class LyricsPanel {
   private readonly text = make("div", { className: "lyrics-text", tabIndex: 0 });
-  private readonly source = make("p", { className: "hint" });
   private readonly options: LyricsPanelOptions;
   private wanted = ""; // the song we show or look for
   private result: Result = "waiting";
@@ -31,30 +28,31 @@ export class LyricsPanel {
 
   constructor(root: HTMLElement, options: LyricsPanelOptions) {
     this.options = options;
-    root.append(this.text, this.source);
+    root.append(this.text);
     for (const event of ["wheel", "pointerdown", "keydown"]) {
       this.text.addEventListener(event, () => (this.scrolledAt = performance.now()), { passive: true });
     }
   }
 
   /** Call this with every change of the song or its position. */
-  show(song: BarSong, trackId: string, online: boolean): void {
-    const wanted = JSON.stringify([trackId, song.title, song.artist, online]);
+  show(song: BarSong, trackId: string): void {
+    const wanted = JSON.stringify([trackId, song.title, song.artist]);
     if (wanted !== this.wanted) {
       this.wanted = wanted;
-      this.result = "waiting";
-      if (song.title) void this.load(wanted, song, trackId, online);
+      void this.load(wanted, song, trackId);
     }
     this.draw(song);
     this.follow(song.currentTime);
   }
 
-  private async load(wanted: string, song: BarSong, trackId: string, online: boolean): Promise<void> {
+  /** The words saved with the song come first. Without them, it looks online. */
+  private async load(wanted: string, song: BarSong, trackId: string): Promise<void> {
+    this.result = "waiting";
+    if (!song.title) return;
     const isOld = () => this.wanted !== wanted; // Another song started in the meantime.
     let result: Result;
     const saved = trackId ? parseLyrics((await this.options.getFromFile(trackId)) ?? "") : [];
     if (saved.length > 0) result = { file: saved };
-    else if (!online) result = "not allowed";
     else {
       await new Promise((resolve) => setTimeout(resolve, SKIPPING_MS));
       if (isOld()) return;
@@ -72,17 +70,11 @@ export class LyricsPanel {
     this.shown = now;
     this.lines = [];
     this.active = -1;
-    this.source.replaceChildren();
 
     if (!song.title) return this.say("Play a song to see its lyrics.");
     if (this.result === "waiting") return this.say("Looking for the lyrics...");
-    if (this.result === "not allowed") return this.askForOnline();
-    if (this.result === "no connection") return this.say("Could not reach lrclib.net.", this.button("Try again", () => this.retry()));
+    if (this.result === "no connection") return this.say("Could not reach lrclib.net.", this.retryButton(song));
 
-    if ("found" in this.result) {
-      const stop = this.button("Turn off", () => this.options.onOnline(false));
-      this.source.append("Lyrics from lrclib.net. ", stop);
-    }
     const lines = "file" in this.result ? this.result.file : pickLyrics(this.result.found, song.title, song.artist, song.duration);
     if (lines === null) return this.say("No lyrics found for this song.");
     if (lines.length === 0) return this.say("This song has no words.");
@@ -108,23 +100,13 @@ export class LyricsPanel {
     this.text.replaceChildren(make("div", { className: "lyrics-message" }, make("p", {}, message), ...more));
   }
 
-  private askForOnline(): void {
-    this.say(
-      "No lyrics are saved with this song.",
-      make("p", { className: "hint" }, "Armori can look them up on lrclib.net, a free public site. It sends the title and artist of each song you open lyrics for. Nothing else goes out."),
-      this.button("Look up lyrics online", () => this.options.onOnline(true)),
-    );
-  }
-
-  private button(text: string, onClick: () => void): HTMLButtonElement {
-    const button = make("button", { type: "button" }, text);
-    button.onclick = onClick;
+  private retryButton(song: BarSong): HTMLButtonElement {
+    const button = make("button", { type: "button" }, "Try again");
+    button.onclick = () => {
+      void this.load(this.wanted, song, ""); // the file was already checked
+      this.draw(song);
+    };
     return button;
-  }
-
-  private retry(): void {
-    this.wanted = "";
-    this.options.onOnline(true);
   }
 
   private follow(seconds: number): void {

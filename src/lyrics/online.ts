@@ -1,5 +1,6 @@
-// Looks up lyrics on lrclib.net, a free public site. It only runs after the user
-// turned it on. It sends the title and the artist of the song, and nothing else.
+// Looks up lyrics on lrclib.net, a free public site. It runs when the user
+// opens the lyrics of a song that has none saved. It sends the title and the artist
+// of that song, and nothing else.
 
 import { parseLyrics, type LyricLine } from "./lyrics.ts";
 

@@ -180,18 +180,13 @@ const bar = new PlayerBar(byId("bar"), {
 const lyricsPanel = new LyricsPanel(byId("lyrics-panel"), {
   getFromFile: (trackId) => call<string | null>("get_track_lyrics", { id: trackId }),
   onSeek: seek,
-  onOnline: (on) => {
-    settings.lyricsOnline = on;
-    saveSettings(settings);
-    showSong();
-  },
 });
 
 /** Only looks for lyrics while they are on the screen. */
 function showLyrics(song: BarSong): void {
   if (!compact || settings.compactPanel !== "lyrics") return;
   const trackId = song.source === "local" ? (local.getState().track?.id ?? "") : "";
-  lyricsPanel.show(song, trackId, settings.lyricsOnline);
+  lyricsPanel.show(song, trackId);
 }
 
 const fxPanel = new FxPanel(byId("fx-panel"), {

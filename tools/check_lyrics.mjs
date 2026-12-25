@@ -1,5 +1,5 @@
 // Checks the lyrics page of the small player in the running app. Run check_local.mjs
-// first: it fills the library. The last part asks lrclib.net about one public song.
+// first: it fills the library. The last part asks lrclib.net about public songs.
 import { writeFileSync } from "node:fs";
 import { connect, makeChecker, sleep } from "./cdp.mjs";
 
@@ -15,8 +15,7 @@ const pressInPanel = (name) => shell.eval(`[...document.querySelectorAll("#lyric
 const panel = () =>
   shell.eval(`(() => { const lines = [...document.querySelectorAll(".lyrics-text > *")]; const now = document.querySelector(".lyrics-text [aria-current]");
     const box = document.querySelector(".lyrics-text").getBoundingClientRect(), at = now?.getBoundingClientRect();
-    return { count: lines.length, first: lines[0]?.textContent, now: now?.textContent, inView: !!at && at.top >= box.top && at.bottom <= box.bottom,
-      hint: document.querySelector("#lyrics-panel > .hint").textContent }; })()`);
+    return { count: lines.length, first: lines[0]?.textContent, now: now?.textContent, inView: !!at && at.top >= box.top && at.bottom <= box.bottom }; })()`);
 const until = async (test, seconds) => {
   for (let i = 0; i < seconds * 5; i++) {
     const value = await panel();
@@ -26,7 +25,7 @@ const until = async (test, seconds) => {
   return null;
 };
 const playLocal = (title) => shell.eval(`[...document.querySelectorAll(".track-play")].find((t) => t.textContent.includes("${title}")).click()`);
-const requests = await shell.eval(`(() => { const real = window.fetch; window.asked = []; window.fetch = (url, ...rest) => { if (String(url).startsWith("https:")) window.asked.push(String(url)); return real(url, ...rest); }; return window.asked.length; })()`);
+await shell.eval(`(() => { const real = window.fetch; window.asked = []; window.fetch = (url, ...rest) => { if (String(url).startsWith("https:")) window.asked.push(String(url)); return real(url, ...rest); }; })()`);
 
 // ---- A local song with an .lrc file, and one without
 await click("#tab-local");
@@ -40,17 +39,17 @@ check("a line lights up when it is sung", first?.count === 6 && first.inView, aw
 check("the next line follows", (await until((p) => p.now === "Second line", 5)) !== null, await panel());
 await pressInPanel("Last line");
 check("a click on a line plays from there", (await until((p) => p.now === "Last line" && p.inView, 3)) !== null, await panel());
+check("a song with its own lyrics is not looked up online", (await shell.eval("window.asked.length")) === 0, await shell.eval("window.asked"));
 if (shotPath) writeFileSync(shotPath.replace(".png", "-local.png"), await shell.screenshot());
 
 await click(".pop-in");
 await sleep(700);
 await playLocal("High tone");
 await click("#pop-out");
-const none = await until((p) => p.first?.includes("No lyrics are saved"), 4);
-check("a song without lyrics says so, and offers to look online", none !== null, await panel());
-check("nothing goes out before the user allows it", requests === 0 && (await shell.eval("window.asked.length")) === 0, await shell.eval("window.asked"));
+const none = await until((p) => p.first?.includes("No lyrics found"), 12);
+check("a song without lyrics is looked up by itself, with no question first", none !== null && (await shell.eval("window.asked.length")) > 0, await panel());
 
-// ---- YouTube Music, with the online lookup switched on
+// ---- YouTube Music
 await ytm.send("Page.navigate", { url: "https://music.youtube.com/watch?v=dQw4w9WgXcQ" });
 let video;
 for (let i = 0; i < 120; i++) {
@@ -60,12 +59,10 @@ for (let i = 0; i < 120; i++) {
   await sleep(500);
 }
 check("the YouTube song plays", video?.duration > 150 && video.t > 1, video);
-check("the bar and the lyrics go over to it, and the local song stops", await shell.eval(`document.querySelector(".badge").textContent === "YTM"`), await panel());
-await until((p) => p.first?.includes("No lyrics are saved"), 5);
-check("still nothing went out", (await shell.eval("window.asked.length")) === 0, await shell.eval("window.asked"));
-await pressInPanel("Look up lyrics online");
+check("the bar and the lyrics go over to it, and the local song stops", await shell.eval(`document.body.dataset.source === "ytm"`), await panel());
 const found = await until((p) => p.count > 20, 12);
-check("lyrics are found online", found?.hint.includes("lrclib.net"), await panel());
+check("lyrics are found online by themselves", found !== null, await panel());
+check("nothing but the lyrics is in the panel", (await shell.eval(`document.getElementById("lyrics-panel").children.length`)) === 1);
 const asked = await shell.eval("window.asked");
 check("only the title and the artist are sent", asked.length > 0 && asked.every((url) => [...new URL(url).searchParams.keys()].every((key) => ["track_name", "artist_name", "q"].includes(key))), asked);
 await shell.eval(`[...document.querySelectorAll(".lyrics-text button")].find((b) => b.textContent.includes("gonna give you up"))?.click()`);
@@ -83,11 +80,13 @@ for (let i = 0; i < 20; i++) {
 check("the lyrics stay with the song, within a second", Math.max(...wrong) < 1, wrong);
 console.log(`      furthest off: ${Math.max(...wrong).toFixed(2)} s`);
 
-await pressInPanel("Turn off");
-check("the lookup can be switched off again", (await until((p) => p.first?.includes("No lyrics are saved"), 3)) !== null, await panel());
 await shell.eval(`__TAURI_INTERNALS__.invoke("ytm_transport", { action: "pause", value: null })`);
 await pressChip("Lyrics");
 await sleep(400);
+const before = await shell.eval("window.asked.length");
+await playLocal("Short tone");
+await sleep(1500);
+check("with the lyrics closed, nothing is looked up", (await shell.eval("window.asked.length")) === before, await shell.eval("window.asked"));
 await click(".pop-in");
 await sleep(700);
 finish();

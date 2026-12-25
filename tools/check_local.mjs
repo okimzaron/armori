@@ -39,7 +39,7 @@ await playRow(1);
 await sleep(700);
 let sound = await listen();
 check("song 1 plays", near(sound.loudestHz, LOW) && sound.rms > 0.05, sound);
-check("the bar shows it", (await text(".title strong")) === "1 Low tone" && (await text(".badge")) === "Local");
+check("the bar shows it", (await text(".title strong")) === "1 Low tone" && (await page.eval("document.body.dataset.source")) === "local");
 
 await slide(".progress input", 12);
 await sleep(400);

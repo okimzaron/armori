@@ -219,8 +219,6 @@ footer { container: bar / size; border-top: 1px solid var(--line); }
 .names { min-width: 0; display: grid; }
 .names > *, .title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title { display: flex; align-items: center; gap: 6px; }
-.badge { flex: none; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 600; background: var(--accent); color: var(--on-accent); }
-.badge[data-source="local"] { background: #5ac8fa; color: #03202c; }
 .update { flex: none; background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .update:hover { background: #b57aff; }
 .artist { color: var(--dim); }
@@ -284,10 +282,6 @@ body[data-source="ytm"] .local-only { visibility: hidden; }
 .lyrics-text.timed > button:hover { color: var(--dim); }
 .lyrics-text.timed > button[aria-current] { color: var(--text); }
 .lyrics-message { display: grid; justify-items: center; align-content: center; gap: 12px; height: 100%; text-align: center; font-size: 14px; }
-.lyrics-message .hint { max-width: 320px; }
-#lyrics-panel > .hint { padding: 6px 20px 8px; }
-#lyrics-panel > .hint:empty { display: none; }
-#lyrics-panel > .hint button { padding: 0; background: none; color: inherit; text-decoration: underline; }
 
 /* ---- Small player: the bar is the whole window, and the cover grows with it */
 
