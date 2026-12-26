@@ -217,11 +217,11 @@ export class PlayerBar {
     fillSlider(this.volume);
   }
 
-  /** A new version is downloaded and waits for a restart. */
+  /** A new version is downloaded and waits for a press on the button. */
   showUpdate(version: string): void {
     this.update.hidden = false;
     this.update.textContent = "Update";
-    this.update.title = `Armori ${version} is ready. Press to restart into it, or it goes in by itself when you quit.`;
+    this.update.title = `Armori ${version} is ready. Press to install it and restart.`;
   }
 
   /** A short message that goes away by itself. */

@@ -1,6 +1,6 @@
-//! Armori keeps itself up to date. In the background it looks for a newer
-//! version, downloads it and checks its signature. The new version goes in when
-//! the user presses "Update" in the bottom bar, or else when they quit the app.
+//! While Armori runs, it looks for a newer version in the background, downloads
+//! it and checks its signature. Then "Update" shows up in the bottom bar. Only
+//! that button installs it: quitting or opening the app never does.
 //! Where it looks, and the public key, are in `tauri.conf.json`.
 
 use std::{sync::Mutex, thread, time::Duration};
@@ -9,7 +9,7 @@ use tauri::{async_runtime::block_on, AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const FIRST_LOOK: Duration = Duration::from_secs(10); // lets the app start first
-const LOOK_AGAIN: Duration = Duration::from_secs(4 * 60 * 60);
+const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
 
 /// The installer that was downloaded and checked, once there is one.
 #[derive(Default)]
@@ -42,13 +42,13 @@ async fn look(app: &AppHandle) -> tauri_plugin_updater::Result<()> {
     Ok(())
 }
 
-/// Starts the installer and ends the app, so this only returns when there is
-/// nothing to install or when it went wrong.
-pub fn install(app: &AppHandle, restart: bool) -> Result<(), String> {
+/// Starts the installer, which opens the new version when it is done. This ends
+/// the app, so it only returns when there is nothing to install or it went wrong.
+pub fn install(app: &AppHandle) -> Result<(), String> {
     let ready = app.state::<Updates>().0.lock().unwrap().clone();
     let (update, installer) = ready.ok_or("There is no update to install")?;
     if let Some(window) = app.get_window("main") {
         crate::save_window(&window);
     }
-    update.restart_after_install(restart).install(installer).map_err(|e| format!("The update did not start: {e}"))
+    update.install(installer).map_err(|e| format!("The update did not start: {e}"))
 }

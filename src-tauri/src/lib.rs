@@ -198,7 +198,7 @@ fn set_window(window: Window, app: State<App>, look: Look) -> tauri::Result<bool
 
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
-    updates::install(&app, true)
+    updates::install(&app)
 }
 
 #[tauri::command]
@@ -276,7 +276,6 @@ fn add_tray(app: &tauri::App, icon: Image<'static>) -> tauri::Result<()> {
                 if let Some(window) = app.get_window("main") {
                     save_window(&window);
                 }
-                let _ = updates::install(app, false); // ends the app when an update is waiting
                 app.exit(0);
             }
             _ => {}

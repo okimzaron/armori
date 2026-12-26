@@ -1,5 +1,5 @@
 //! Saves the sound behind a link as an MP3, with yt-dlp. No sign-ins and no cookies:
-//! it only gets what everybody can open. Links of YouTube Music are refused.
+//! it only gets what everybody can open.
 
 use std::{
     fs, io,
@@ -96,11 +96,12 @@ fn check_link(link: &str) -> Result<Url, String> {
     if !site.contains('.') {
         return Err("That is not a link to a website.".into());
     }
-    if site == "music.youtube.com" {
-        return Err("Songs from YouTube Music can't be saved. They play in the YouTube tab.".into());
-    }
     if site.ends_with("youtube.com") && url.path().starts_with("/playlist") {
         return Err("That is a whole playlist. Paste the link of one song.".into());
+    }
+    // Its other pages are albums, artists and lists.
+    if site == "music.youtube.com" && !url.query_pairs().any(|(name, id)| name == "v" && !id.is_empty()) {
+        return Err("That is not one song. In YouTube Music, press the three dots of a song, then Share, and copy that link.".into());
     }
     Ok(url)
 }
@@ -241,10 +242,14 @@ mod tests {
     }
 
     #[test]
-    fn youtube_music_is_refused() {
-        for link in ["https://music.youtube.com/watch?v=a", "http://MUSIC.youtube.com./watch?v=a", "https://user@music.youtube.com:443/playlist?list=a"] {
-            assert!(check_link(link).unwrap_err().contains("YouTube Music"), "{link}");
+    fn youtube_music_links_are_for_one_song() {
+        for song in ["https://music.youtube.com/watch?v=a&si=b", "https://music.youtube.com/watch?v=a&list=RDAMVMa"] {
+            assert!(check_link(song).is_ok(), "{song}");
         }
+        for other in ["https://music.youtube.com/", "https://music.youtube.com/browse/MPREb_1", "https://music.youtube.com/watch?v="] {
+            assert!(check_link(other).unwrap_err().contains("not one song"), "{other}");
+        }
+        assert!(check_link("https://music.youtube.com/playlist?list=a").unwrap_err().contains("playlist"));
     }
 
     #[test]

@@ -75,9 +75,9 @@ await shell.eval(`document.querySelector("#bar .big").click()`);
 
 // ---- What it refuses, and stopping
 const count = asked.length;
-await save("https://music.youtube.com/watch?v=dQw4w9WgXcQ");
+await save("https://music.youtube.com/browse/MPREb_1");
 await ended();
-check("YouTube Music is refused", (await rows())[0].text.includes("YouTube Music can't be saved"), await rows());
+check("an album page of YouTube Music is refused", (await rows())[0].text.includes("not one song"), await rows());
 await save("https://www.youtube.com/playlist?list=PL1");
 await ended();
 check("a whole playlist is refused", (await rows())[0].text.includes("whole playlist"), await rows());
@@ -137,6 +137,9 @@ await until(() => shell.eval(`document.querySelector("#bar .title strong").textC
 await shell.eval(`document.querySelector("#bar .big").click()`);
 if (track) rmSync(track.path);
 await shell.eval(`__TAURI_INTERNALS__.invoke("scan_music_folders", { folders: ${JSON.stringify(before.folders)} })`);
+await shell.send("Page.reload"); // or else the page still lists the song, and gets it ready to play later
+await sleep(1500);
+check("the test song is gone from the list", await shell.eval(`!document.body.textContent.includes("My own song")`));
 const errors = shell.logs.filter((line) => line.startsWith("exception"));
 check("no errors in the page", errors.length === 0, errors);
 finish();

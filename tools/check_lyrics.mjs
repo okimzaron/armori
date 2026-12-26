@@ -11,11 +11,12 @@ await ytm.send("Page.enable");
 
 const click = (selector) => shell.eval(`document.querySelector(${JSON.stringify(selector)}).click()`);
 const pressChip = (name) => shell.eval(`[...document.querySelectorAll(".compact-tools .chip")].find((c) => c.textContent === "${name}").click()`);
-const pressInPanel = (name) => shell.eval(`[...document.querySelectorAll("#lyrics-panel button")].find((b) => b.textContent === "${name}")?.click()`);
+const lyricsAreOpen = () => shell.eval(`[...document.querySelectorAll(".compact-tools .chip")].find((c) => c.textContent === "Lyrics").getAttribute("aria-pressed") === "true"`);
+const pressInPanel =(name) => shell.eval(`[...document.querySelectorAll("#lyrics-panel button")].find((b) => b.textContent === "${name}")?.click()`);
 const panel = () =>
   shell.eval(`(() => { const lines = [...document.querySelectorAll(".lyrics-text > *")]; const now = document.querySelector(".lyrics-text [aria-current]");
     const box = document.querySelector(".lyrics-text").getBoundingClientRect(), at = now?.getBoundingClientRect();
-    return { count: lines.length, first: lines[0]?.textContent, now: now?.textContent, inView: !!at && at.top >= box.top && at.bottom <= box.bottom }; })()`);
+    return { count: lines.length, timed: lines[0]?.tagName === "BUTTON", first: lines[0]?.textContent, now: now?.textContent, inView: !!at && at.top >= box.top && at.bottom <= box.bottom }; })()`);
 const until = async (test, seconds) => {
   for (let i = 0; i < seconds * 5; i++) {
     const value = await panel();
@@ -33,8 +34,9 @@ await sleep(300);
 await playLocal("Low tone");
 await click("#pop-out");
 await sleep(700);
-await pressChip("Lyrics");
-const first = await until((p) => p.now === "First line", 6);
+// The app remembers an open panel, and a press would close it.
+if (!(await lyricsAreOpen())) await pressChip("Lyrics");
+const first =await until((p) => p.now === "First line", 6);
 check("a line lights up when it is sung", first?.count === 6 && first.inView, await panel());
 check("the next line follows", (await until((p) => p.now === "Second line", 5)) !== null, await panel());
 await pressInPanel("Last line");
@@ -60,7 +62,8 @@ for (let i = 0; i < 120; i++) {
 }
 check("the YouTube song plays", video?.duration > 150 && video.t > 1, video);
 check("the bar and the lyrics go over to it, and the local song stops", await shell.eval(`document.body.dataset.source === "ytm"`), await panel());
-const found = await until((p) => p.count > 20, 12);
+// Until YouTube tells the length of the song, the lyrics have no times and take no clicks.
+const found = await until((p) => p.count > 20 && p.timed, 15);
 check("lyrics are found online by themselves", found !== null, await panel());
 check("nothing but the lyrics is in the panel", (await shell.eval(`document.getElementById("lyrics-panel").children.length`)) === 1);
 const asked = await shell.eval("window.asked");

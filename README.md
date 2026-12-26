@@ -2,7 +2,7 @@
 
 A small Windows 11 app with two tabs: **YouTube Music** (the real site, with your own sign-in) and **Local Music** (your MP3, FLAC, WAV, M4A and OGG files). One bar at the bottom controls both, and only one of them plays at a time.
 
-It has no telemetry, does not save songs from YouTube Music, and keeps everything on this computer. It goes online by itself for two things: to ask GitHub if there is a newer version, and to look up lyrics while you have them open.
+It has no telemetry, and keeps everything on this computer. It goes online by itself for two things: to ask GitHub if there is a newer version, and to look up lyrics while you have them open.
 
 ## Using it
 
@@ -14,8 +14,8 @@ It has no telemetry, does not save songs from YouTube Music, and keeps everythin
 - **Pop out**: a small player that can stay on top of other windows. Drag its edges to make it bigger; it remembers its size. It has its own **EQ** and **Lyrics** buttons. The same kind of icon in it pops back in.
 - **Full screen:** drag the small player to the screen you want, then press its full screen icon, press F11, or double-click the cover. Esc or F11 goes back. The next pop out fills that same screen again, unless it is unplugged.
 - **Lyrics:** a file with the song's name and the ending `.lrc` next to the song comes first, then the words saved inside the song. If there are none, and for YouTube Music, Armori looks them up on lrclib.net, a free public site. For that it sends the title and artist of the song, and only while the lyrics are open. When the lyrics have times, the line being sung lights up, and a click on a line plays from there.
-- **Save as MP3:** press the arrow in the bottom bar, or in the small player, paste a link and press **Save**. **Only save songs that are yours or that you have permission to download.** The MP3 (320K, with its cover when there is one) goes to the `Armori` folder in your Music, and shows up in Local Music by itself. Several links wait in a line. Links from YouTube Music are refused, and so is everything that needs a sign-in or is copy-protected. The first time, Armori gets the tools for this (166 MB) from their official pages, unless Armori Hub already has them.
-- **Updates:** Armori looks for a new version when it starts and every 4 hours, and downloads it in the background. Press **Update** in the bottom bar to restart into it. If you do not, it goes in when you quit. The menu of the icon by the clock shows which version you have.
+- **Save as MP3:** press the arrow in the bottom bar, or in the small player, paste a link and press **Save**. **Only save songs that are yours or that you have permission to download.** The MP3 (320K, with its cover when there is one) goes to the `Armori` folder in your Music, and shows up in Local Music by itself. Several links wait in a line. Links from YouTube Music work too: press the three dots of a song, then **Share**, and copy the link. Whole playlists do not work, and neither does anything that needs a sign-in or is copy-protected. The first time, Armori gets the tools for this (166 MB) from their official pages, unless Armori Hub already has them.
+- **Updates:** while Armori is open, it looks for a new version every 10 minutes and downloads it in the background. Then **Update** shows up in the bottom bar. It only goes in when you press that, never by itself. The menu of the icon by the clock shows which version you have.
 - **X** hides the window while the music goes on. Click the Armori icon by the clock to bring it back (Windows may keep it behind the `^`). To close the app, right-click that icon and choose **Quit**.
 - Media keys and the Windows volume pop-up work for both tabs.
 
@@ -69,7 +69,7 @@ For a native ARM64 version, add the Visual Studio component "MSVC C++ ARM64 buil
 1. Change the version: `npm.cmd version 0.5.0 --no-git-tag-version`. It lives in `package.json` only, and the app and the installers take it from there.
 2. Commit and push to `main`.
 
-GitHub does the rest (`.github/workflows/release.yml`): it runs the tests, builds both installers, signs them, and puts them in a new release. Installed copies pick it up within about 4 hours. A push without a new version changes nothing for anybody.
+GitHub does the rest (`.github/workflows/release.yml`): it runs the tests, builds both installers, signs them, and puts them in a new release. Open copies show **Update** within about 10 minutes. A push without a new version changes nothing for anybody.
 
 Every update is signed with a private key, and Armori refuses a file with a wrong signature. The key is not in this repository. GitHub has it as the secret `TAURI_SIGNING_PRIVATE_KEY`. **Keep a copy of the key in a safe place:** without it, installed copies can never be updated again, and everybody would have to install by hand once more. Anybody who has it, together with access to the releases, can put software on every computer that has Armori.
 
