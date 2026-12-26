@@ -22,6 +22,11 @@ souvlaki = "0.9.3"
 base64 = "0.22"
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls"] }
 
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls", "system-proxy"] }
+sha2 = "0.11"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }
+
 [dev-dependencies]
 tempfile = "3"
 

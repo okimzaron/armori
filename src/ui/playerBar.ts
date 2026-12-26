@@ -23,6 +23,7 @@ interface PlayerBarOptions {
   onRepeat: () => void;
   onFx: (change: Partial<FxState>) => void;
   onOpenFx: () => void;
+  onOpenSave: () => void;
   onAddTo: (playlist: string | null) => void; // null: a new playlist
   onPanel: (panel: CompactPanel) => void;
   onFullScreen: () => void;
@@ -55,11 +56,13 @@ export class PlayerBar {
   private readonly addTo = make("select", { title: "Add this song to a playlist", ariaLabel: "Add this song to a playlist" });
   private readonly fxBadge = make("button", { className: "fx-badge", title: "Open the EQ" });
   private readonly update = make("button", { className: "chip update", hidden: true });
+  private readonly save = make("button", { className: "icon save-button", title: "Save a song as MP3", ariaLabel: "Save a song as MP3" });
   private readonly volume = make("input", { type: "range", min: "0", max: "1", step: "0.01", ariaLabel: "Volume" });
   private readonly eqChip = make("button", { className: "chip" }, "EQ");
   private readonly lyricsChip = make("button", { className: "chip" }, "Lyrics");
   private readonly blendChip = make("button", { className: "chip" }, "Blend");
   private readonly pin = make("button", { className: "chip on-top", title: "Keep on top of other windows" }, "On top");
+  private readonly smallSave = make("button", { className: "icon save-button", title: "Save a song as MP3", ariaLabel: "Save a song as MP3" });
   private readonly fullScreen = make("button", { className: "icon full-screen" });
   private readonly popIn = make("button", { className: "icon pop-in", title: "Pop back in to the full window", ariaLabel: "Pop back in to the full window" });
   private seeking = false;
@@ -80,6 +83,9 @@ export class PlayerBar {
     this.toggle.onclick = () => options.onCommand("toggle");
     this.next.onclick = () => options.onCommand("next");
     this.fxBadge.onclick = options.onOpenFx;
+    this.save.onclick = options.onOpenSave;
+    setIcon(this.save, "download");
+    setIcon(this.smallSave, "download");
     const addIcon = make("span", { className: "icon" });
     setIcon(addIcon, "add");
     this.addTo.onchange = () => {
@@ -97,7 +103,7 @@ export class PlayerBar {
     this.pin.onclick = options.onPin;
     this.fullScreen.onclick = options.onFullScreen;
     this.art.ondblclick = options.onFullScreen;
-    for (const [chip, panel] of [[this.eqChip, "eq"], [this.lyricsChip, "lyrics"]] as const) {
+    for (const [chip, panel] of [[this.eqChip, "eq"], [this.lyricsChip, "lyrics"], [this.smallSave, "save"]] as const) {
       chip.onclick = () => options.onPanel(chip.getAttribute("aria-pressed") === "true" ? "none" : panel);
     }
     this.blendChip.onclick = () => options.onFx({ blendEnabled: this.blendChip.getAttribute("aria-pressed") !== "true" });
@@ -126,8 +132,8 @@ export class PlayerBar {
         make("div", { className: "buttons" }, this.shuffle, this.prev, this.toggle, this.next, this.repeat),
         make("div", { className: "progress" }, this.elapsed, this.seek, this.total),
       ),
-      make("div", { className: "right" }, this.fxBadge, this.update, make("div", { className: "add-to" }, addIcon, this.addTo), speaker, this.volume),
-      make("div", { className: "compact-tools" }, this.eqChip, this.lyricsChip, this.blendChip, this.pin, this.fullScreen, this.popIn),
+      make("div", { className: "right" }, this.fxBadge, this.update, make("div", { className: "add-to" }, addIcon, this.addTo), this.save, speaker, this.volume),
+      make("div", { className: "compact-tools" }, this.eqChip, this.lyricsChip, this.blendChip, this.pin, this.smallSave, this.fullScreen, this.popIn),
     );
   }
 
@@ -175,8 +181,18 @@ export class PlayerBar {
   showCompact(panel: CompactPanel, fullScreen: boolean): void {
     this.eqChip.setAttribute("aria-pressed", String(panel === "eq"));
     this.lyricsChip.setAttribute("aria-pressed", String(panel === "lyrics"));
+    this.smallSave.setAttribute("aria-pressed", String(panel === "save"));
     setIcon(this.fullScreen, fullScreen ? "leaveFullScreen" : "fullScreen");
     this.fullScreen.title = this.fullScreen.ariaLabel = fullScreen ? "Leave full screen (Esc)" : "Full screen (F11)";
+  }
+
+  showSaveOpen(open: boolean): void {
+    this.save.setAttribute("aria-expanded", String(open));
+  }
+
+  /** The save buttons light up while something downloads. */
+  showSaving(busy: boolean): void {
+    for (const button of [this.save, this.smallSave]) button.classList.toggle("busy", busy);
   }
 
   /** The browser draws this list as its own small window, so it also shows over the YouTube page. */

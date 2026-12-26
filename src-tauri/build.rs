@@ -13,6 +13,9 @@ const COMMANDS: &[&str] = &[
     "set_window",
     "now_playing",
     "install_update",
+    "download_song",
+    "stop_download",
+    "open_download_folder",
 ];
 
 fn main() {

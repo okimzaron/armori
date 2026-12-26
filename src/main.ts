@@ -10,11 +10,13 @@ import { FxPanel } from "./ui/fxPanel.ts";
 import { LyricsPanel } from "./ui/lyricsPanel.ts";
 import { LocalView, type LibraryState, type YtmSong } from "./ui/localView.ts";
 import { PlayerBar, type BarSong } from "./ui/playerBar.ts";
+import { SavePanel, type DownloadStep } from "./ui/savePanel.ts";
 import type { ToolsPlace, YtmState } from "./ytm/messages.ts";
 
 const settings = loadSettings();
 let compact = false; // the small player is on
 let fullScreen = false; // and it fills a whole screen
+let saveOpen = false; // the "Save as MP3" drawer of the full window
 let ytmHidden = true; // the YouTube Music page is out of sight
 
 const TOOLS_WAIT_MS = 5000;
@@ -191,6 +193,7 @@ const bar = new PlayerBar(byId("bar"), {
   },
   onFx: changeFx,
   onOpenFx: () => setFxOpen(!settings.fxOpen),
+  onOpenSave: () => setSaveOpen(!saveOpen),
   onAddTo: (playlist) => {
     const song = playingNow();
     if (song) bar.showNotice(view.addPlaying(playlist, song));
@@ -251,14 +254,38 @@ const view = new LocalView({
 });
 
 let folders: string[] = [];
-async function scan(wanted: string[]): Promise<void> {
+async function scan(wanted: string[]): Promise<LocalTrack[]> {
   view.setBusy(true);
   const tracks = await call<LocalTrack[]>("scan_music_folders", { folders: wanted });
   view.setBusy(false);
-  if (!tracks) return;
+  if (!tracks) return [];
   folders = wanted;
   view.setTracks(folders, tracks);
+  return tracks;
 }
+
+// ---- Save as MP3
+
+const savePanel = new SavePanel(byId("save-panel"), {
+  onDownload: async (id, link) => {
+    const saved = await invoke<{ id: string; folder: string }>("download_song", { id, link });
+    const find = (tracks: LocalTrack[]) => tracks.find((track) => track.id === saved.id);
+    // The first time, the folder of the saved songs joins the library.
+    const track = find(await scan(folders)) ?? find(await scan([...new Set([...folders, saved.folder])]));
+    if (!track) throw "It is saved, but Local Music could not open it. Press Open folder to find it.";
+    bar.showNotice(`Saved ${track.title}`);
+    return {
+      title: track.title,
+      play: () => {
+        local.loadQueue([track], 0);
+        view.queueChanged();
+      },
+    };
+  },
+  onStop: (id) => void call("stop_download", { id }),
+  onOpenFolder: () => void call("open_download_folder"),
+  onBusy: (busy) => bar.showSaving(busy),
+});
 
 function applyModes(): void {
   local.setShuffle(settings.shuffle);
@@ -306,16 +333,26 @@ function showHeader(): void {
 
 function setFxOpen(open: boolean): void {
   settings.fxOpen = open;
+  if (open) saveOpen = false; // one drawer at a time
   ytm.showEq(open);
   showPanels();
   saveSettings(settings);
 }
 
+function setSaveOpen(open: boolean): void {
+  saveOpen = open;
+  if (open && settings.fxOpen) setFxOpen(false);
+  else showPanels();
+  if (open) savePanel.focus();
+}
+
 /** The full window and the small player each remember what was open. */
 function showPanels(): void {
-  const panel = compact ? settings.compactPanel : settings.fxOpen ? "eq" : "none";
+  const panel = compact ? settings.compactPanel : settings.fxOpen ? "eq" : saveOpen ? "save" : "none";
   byId("fx-panel").hidden = panel !== "eq";
   byId("lyrics-panel").hidden = panel !== "lyrics";
+  byId("save-panel").hidden = panel !== "save";
+  bar.showSaveOpen(saveOpen);
   byId("fx-button").setAttribute("aria-expanded", String(settings.fxOpen));
   document.body.classList.toggle("compact", compact);
   document.body.classList.toggle("with-panel", compact && panel !== "none");
@@ -367,6 +404,7 @@ function setCompactPanel(panel: CompactPanel): void {
   settings.compactPanel = panel;
   saveSettings(settings);
   void setCompact(true);
+  if (panel === "save") savePanel.focus();
 }
 
 function toggleFullScreen(): void {
@@ -410,6 +448,7 @@ await listen<{ action: string; value: number | null }>("media-key", ({ payload: 
   if (action === "seek") seek(value ?? 0);
   else command(action as Parameters<typeof command>[0]);
 });
+await listen<DownloadStep>("download-step", (event) => savePanel.showStep(event.payload));
 await listen<string>("update-ready", (event) => bar.showUpdate(event.payload));
 // Covers the case that the YouTube page was ready before we listened.
 ytm.setVolume(settings.volume);

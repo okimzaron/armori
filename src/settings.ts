@@ -5,7 +5,7 @@ import type { Source } from "./audio/ytmController.ts";
 import type { SortKey } from "./ui/trackList.ts";
 
 /** What is open in the small player next to the song. */
-export type CompactPanel = "none" | "eq" | "lyrics";
+export type CompactPanel = "none" | "eq" | "lyrics" | "save";
 
 /** What the app remembers between starts. Folders and playlists are in library.json. */
 export interface Settings {
@@ -51,7 +51,7 @@ export function parseSettings(text: string | null): Settings {
     tab: oneOf(raw.tab, ["ytm", "local"], "ytm"),
     fxOpen: raw.fxOpen === true,
     compactOnTop: raw.compactOnTop !== false,
-    compactPanel: oneOf(raw.compactPanel, ["none", "eq", "lyrics"], "none"),
+    compactPanel: oneOf(raw.compactPanel, ["none", "eq", "lyrics", "save"], "none"),
     compactFullScreen: raw.compactFullScreen === true,
     repeat: oneOf(raw.repeat, ["off", "all", "one"], "off"),
     shuffle: raw.shuffle === true,

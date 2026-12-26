@@ -3,9 +3,12 @@
 //!   "ytm"    music.youtube.com, placed on top of the shell's middle area
 //! `capabilities/` lists what each page may call. The ytm page gets one command.
 
+mod downloads;
 mod library;
 mod media_keys;
 mod places;
+mod process;
+mod tools;
 mod updates;
 mod ytm;
 
@@ -373,7 +376,10 @@ pub fn run() {
             set_ytm_area,
             set_window,
             now_playing,
-            install_update
+            install_update,
+            downloads::download_song,
+            downloads::stop_download,
+            downloads::open_download_folder
         ])
         .setup(|app| {
             let is_test = test_folder.is_some();
@@ -382,6 +388,7 @@ pub fn run() {
                 None => app.path().app_local_data_dir()?,
             };
             fs::create_dir_all(&data_dir)?;
+            app.manage(downloads::Downloads::new(app.handle(), &data_dir, is_test));
             app.manage(App {
                 library: Mutex::new(library::load_library(&data_dir.join("library.json"))),
                 media_keys: Mutex::new(None),

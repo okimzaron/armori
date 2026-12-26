@@ -16,6 +16,9 @@
     "allow-set-ytm-area",
     "allow-set-window",
     "allow-now-playing",
-    "allow-install-update"
+    "allow-install-update",
+    "allow-download-song",
+    "allow-stop-download",
+    "allow-open-download-folder"
   ]
 }

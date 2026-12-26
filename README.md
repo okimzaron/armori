@@ -2,7 +2,7 @@
 
 A small Windows 11 app with two tabs: **YouTube Music** (the real site, with your own sign-in) and **Local Music** (your MP3, FLAC, WAV, M4A and OGG files). One bar at the bottom controls both, and only one of them plays at a time.
 
-It has no telemetry, does not download or save YouTube music, and keeps everything on this computer. It goes online by itself for two things: to ask GitHub if there is a newer version, and to look up lyrics while you have them open.
+It has no telemetry, does not save songs from YouTube Music, and keeps everything on this computer. It goes online by itself for two things: to ask GitHub if there is a newer version, and to look up lyrics while you have them open.
 
 ## Using it
 
@@ -14,6 +14,7 @@ It has no telemetry, does not download or save YouTube music, and keeps everythi
 - **Pop out**: a small player that can stay on top of other windows. Drag its edges to make it bigger; it remembers its size. It has its own **EQ** and **Lyrics** buttons. The same kind of icon in it pops back in.
 - **Full screen:** drag the small player to the screen you want, then press its full screen icon, press F11, or double-click the cover. Esc or F11 goes back. The next pop out fills that same screen again, unless it is unplugged.
 - **Lyrics:** a file with the song's name and the ending `.lrc` next to the song comes first, then the words saved inside the song. If there are none, and for YouTube Music, Armori looks them up on lrclib.net, a free public site. For that it sends the title and artist of the song, and only while the lyrics are open. When the lyrics have times, the line being sung lights up, and a click on a line plays from there.
+- **Save as MP3:** press the arrow in the bottom bar, or in the small player, paste a link and press **Save**. **Only save songs that are yours or that you have permission to download.** The MP3 (320K, with its cover when there is one) goes to the `Armori` folder in your Music, and shows up in Local Music by itself. Several links wait in a line. Links from YouTube Music are refused, and so is everything that needs a sign-in or is copy-protected. The first time, Armori gets the tools for this (166 MB) from their official pages, unless Armori Hub already has them.
 - **Updates:** Armori looks for a new version when it starts and every 4 hours, and downloads it in the background. Press **Update** in the bottom bar to restart into it. If you do not, it goes in when you quit. The menu of the icon by the clock shows which version you have.
 - **X** hides the window while the music goes on. Click the Armori icon by the clock to bring it back (Windows may keep it behind the `^`). To close the app, right-click that icon and choose **Quit**.
 - Media keys and the Windows volume pop-up work for both tabs.
@@ -54,6 +55,9 @@ For a native ARM64 version, add the Visual Studio component "MSVC C++ ARM64 buil
 | `src/ui/`, `src/main.ts` | The screen, and what connects it to the players |
 | `src-tauri/src/library.rs` | Finds songs, reads their tags, saves the library |
 | `src-tauri/src/ytm.rs` | Checks everything that comes from the YouTube page |
+| `src-tauri/src/downloads.rs` | Save as MP3: checks the link, runs yt-dlp, moves the finished song |
+| `src-tauri/src/tools.rs` | Gets and checks yt-dlp, FFmpeg and Node, the first time they are needed |
+| `src-tauri/src/process.rs` | Runs those programs, and ends them with the app |
 | `src-tauri/src/media_keys.rs` | Media keys and the Windows volume pop-up |
 | `src-tauri/src/places.rs` | Size and place of the window, the small player and full screen |
 | `src-tauri/src/updates.rs` | Finds, checks and installs new versions |
@@ -73,7 +77,11 @@ Versions before 0.4.0 cannot update themselves.
 
 ## Your data
 
-Your library, settings and sign-in are in `%LOCALAPPDATA%\local.ytmusicplayer.desktop`.
+Your library, settings and sign-in are in `%LOCALAPPDATA%\local.ytmusicplayer.desktop`, and so are the tools for saving songs. The songs themselves are in `Music\Armori`.
+
+## Made by others
+
+Saving songs uses [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [Node.js](https://nodejs.org). They are not part of Armori or its installer: Armori downloads them from their official pages when you save your first song.
 
 ## Testing
 
@@ -91,6 +99,7 @@ $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333 --mut
 Start-Process src-tauri\target\release\armori.exe
 
 node tools/check_local.mjs C:\temp\test-songs     # effects and Blend
+node tools/check_downloads.mjs C:\temp\test-songs # Save as MP3, from a web server on this computer
 node tools/check_lyrics.mjs                       # lyrics, with one public song on lrclib.net
 node tools/check_lists.mjs C:\temp\test-songs     # playlists, queue, media keys
 node tools/check_ytm.mjs                          # YouTube Music, with public songs

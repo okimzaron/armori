@@ -81,7 +81,7 @@ pub fn audio_mime(path: &Path) -> Option<&'static str> {
 
 /// A short, stable name for a file, so the page never has to handle real paths.
 /// (FNV-1a hash; upper and lower case count as the same file, as in Windows.)
-fn track_id(path: &str) -> String {
+pub fn track_id(path: &str) -> String {
     let hash = path.to_lowercase().bytes().fold(0xcbf29ce484222325u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
     });
