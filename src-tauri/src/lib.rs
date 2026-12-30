@@ -10,6 +10,7 @@ mod places;
 mod process;
 mod tools;
 mod updates;
+mod xenith;
 mod ytm;
 
 use std::{
@@ -388,7 +389,9 @@ pub fn run() {
             install_update,
             downloads::download_song,
             downloads::stop_download,
-            downloads::open_download_folder
+            downloads::open_download_folder,
+            xenith::tell_xenith,
+            xenith::answer_xenith
         ])
         .setup(|app| {
             let is_test = test_folder.is_some();
@@ -404,6 +407,12 @@ pub fn run() {
                 places: Mutex::default(),
                 data_dir: data_dir.clone(),
             });
+            // A test copy only talks to a test copy of Xenith.
+            let xenith_folder = match is_test {
+                true => std::env::var_os("XENITH_DATA_DIR").map(PathBuf::from),
+                false => app.path().local_data_dir().ok().map(|folder| folder.join("local.xenith.desktop")),
+            };
+            xenith::start(app.handle(), xenith_folder);
             let hidden = in_background(std::env::args());
             let window = open_window(app, &data_dir, hidden)?;
             *app.state::<App>().media_keys.lock().unwrap() = MediaKeys::new(&window);

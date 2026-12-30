@@ -18,6 +18,8 @@ It has no telemetry, and keeps everything on this computer. It goes online by it
 - **Updates:** while Armori is open, it looks for a new version every 10 minutes and downloads it in the background. Then **Update** shows up in the bottom bar. It only goes in when you press that, never by itself. The menu of the icon by the clock shows which version you have.
 - **X** hides the window while the music goes on. Click the Armori icon by the clock to bring it back (Windows may keep it behind the `^`). To close the app, right-click that icon and choose **Quit**.
 - Media keys and the Windows volume pop-up work for both tabs.
+- **After a restart**, Play goes on with the last playlist you played, at its last song.
+- **With [Xenith](https://github.com/okimzaron/armori-hub) on the same PC**, you can play, pause, skip, set the volume and the EQ, and pick a playlist from there. Xenith can also start Armori hidden. The two talk only inside this computer.
 
 ## What the effects do in each tab
 
@@ -49,7 +51,7 @@ For a native ARM64 version, add the Visual Studio component "MSVC C++ ARM64 buil
 
 | Path | What it does |
 |---|---|
-| `src/audio/` | The sound: effects chain, Blend, and the two players |
+| `src/audio/` | The sound: effects chain, Blend, and the two players. `fiveBands.ts` puts Xenith's five EQ sliders on our ten |
 | `src/ytm/` | The script that runs inside the YouTube Music page. `tools.ts` is our buttons in its top bar |
 | `src/lyrics/` | Reads lyrics, finds the current line, and the online lookup |
 | `src/ui/`, `src/main.ts` | The screen, and what connects it to the players |
@@ -58,6 +60,7 @@ For a native ARM64 version, add the Visual Studio component "MSVC C++ ARM64 buil
 | `src-tauri/src/downloads.rs` | Save as MP3: checks the link, runs yt-dlp, moves the finished song |
 | `src-tauri/src/tools.rs` | Gets and checks yt-dlp, FFmpeg and Node, the first time they are needed |
 | `src-tauri/src/process.rs` | Runs those programs, and ends them with the app |
+| `src-tauri/src/xenith.rs`, `src/xenith.ts` | The link to Xenith: what it hears, and what it can ask for |
 | `src-tauri/src/media_keys.rs` | Media keys and the Windows volume pop-up |
 | `src-tauri/src/places.rs` | Size and place of the window, the small player and full screen |
 | `src-tauri/src/updates.rs` | Finds, checks and installs new versions |
@@ -105,5 +108,6 @@ node tools/check_lists.mjs C:\temp\test-songs     # playlists, queue, media keys
 node tools/check_ytm.mjs                          # YouTube Music, with public songs
 node tools/check_mix.mjs                          # a playlist with both kinds of songs
 node tools/check_window.mjs                       # our buttons on YouTube, small player, full screen, sign-in page
+node tools/check_hidden.mjs                       # a start without a window (see the top of the file)
 node tools/check_fallback.mjs                     # a silent YouTube song (run this last)
 ```

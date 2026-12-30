@@ -1,8 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { RepeatMode } from "./audio/blend.ts";
+import { setOfFiveBands } from "./audio/fiveBands.ts";
 import { clampFxState, type FxState } from "./audio/fx.ts";
 import { LocalPlayer, type LocalTrack } from "./audio/localPlayer.ts";
+import { EQ_PRESETS } from "./audio/presets.ts";
 import { Handoff, YtmController, type Source } from "./audio/ytmController.ts";
 import { loadSettings, saveSettings, type CompactPanel } from "./settings.ts";
 import { byId, setIcon } from "./ui/dom.ts";
@@ -12,6 +14,7 @@ import { LocalView, type LibraryState, type YtmSong } from "./ui/localView.ts";
 import { PlayerBar, type BarSong } from "./ui/playerBar.ts";
 import { SavePanel, type DownloadStep } from "./ui/savePanel.ts";
 import type { ToolsPlace, YtmState } from "./ytm/messages.ts";
+import { describeEq, shortName, shortNames, webPicture, XenithReports, type XenithOrder } from "./xenith.ts";
 
 const settings = loadSettings();
 let compact = false; // the small player is on
@@ -50,6 +53,7 @@ local.onStateChange = (state) => {
     handoff.started("local");
   }
   localWasPlaying = state.playing;
+  rememberSong(state.track);
   if ((state.track?.id ?? "") !== artwork.id) void loadArtwork(state.track);
   view.setPlaying(state.track?.id ?? "");
   showSong();
@@ -90,8 +94,44 @@ async function loadArtwork(track: LocalTrack | null): Promise<void> {
   showSong();
 }
 
-/** Buttons, media keys and the tray all come through here. */
+// ---- Playlists: the last one is remembered, so Play has something to start after a restart
+
+let queuePlaylist = ""; // the playlist that filled the queue
+
+function playSongs(tracks: LocalTrack[], index: number, playlist: string): void {
+  queuePlaylist = playlist;
+  local.loadQueue(tracks, index);
+  view.queueChanged();
+}
+
+function rememberSong(track: LocalTrack | null): void {
+  const last = settings.lastPlaylist;
+  if (!queuePlaylist || !track || (last.name === queuePlaylist && last.trackId === track.id)) return;
+  settings.lastPlaylist = { name: queuePlaylist, trackId: track.id };
+  saveSettings(settings);
+}
+
+const nothingLoaded = () => handoff.active === null && local.getState().track === null;
+
+/** Goes on with the last playlist, at its last song. False when there is none. */
+function playLastPlaylist(): boolean {
+  const { name, trackId } = settings.lastPlaylist;
+  const songs = view.playlistSongs(name);
+  if (songs.length === 0) return false;
+  playSongs(songs, Math.max(0, songs.findIndex((song) => song.id === trackId)), name);
+  return true;
+}
+
+function playPlaylist(wanted: string): void {
+  const name = view.playlistNames().find((known) => shortName(known) === wanted);
+  if (name === undefined) throw "That playlist is gone.";
+  const songs = view.playlistSongs(name);
+  playSongs(songs, settings.shuffle ? Math.floor(Math.random() * songs.length) : 0, name);
+}
+
+/** Buttons, media keys, the tray and Xenith all come through here. */
 function command(action: "play" | "pause" | "toggle" | "next" | "prev"): void {
+  if ((action === "play" || action === "toggle") && nothingLoaded() && playLastPlaylist()) return;
   const skipInQueue = ytm.queueSong !== "" && (action === "next" || action === "prev");
   if (skipInQueue && action === "prev" && ytm.state.currentTime > 3) ytm.seek(0);
   else if (skipInQueue) {
@@ -125,6 +165,7 @@ function showSong(): void {
   // Shuffle and repeat are for our own queue. YouTube Music has its own buttons for them.
   document.body.dataset.source = ytm.queueSong ? "local" : (song.source ?? settings.tab);
   tellWindows(song);
+  tellXenith();
 }
 
 /** The current song as something a playlist can keep. */
@@ -154,7 +195,53 @@ function tellWindows(song: BarSong): void {
   void invoke("now_playing", { song: info }).catch(console.error);
 }
 
+// ---- Xenith
+
+let libraryLoaded = false; // before that, there are no playlists to tell about
+const xenith = new XenithReports((state) => void invoke("tell_xenith", { state }).catch(console.error));
+
+function tellXenith(): void {
+  if (!libraryLoaded) return;
+  const song = currentSong();
+  const last = settings.lastPlaylist.name;
+  const playlists = view.playlistNames();
+  xenith.tell({
+    playing: song.playing,
+    source: song.source ?? "",
+    title: song.title,
+    artist: song.artist,
+    album: song.source === "local" ? (local.getState().track?.album ?? "") : "",
+    artworkUrl: webPicture(song.artwork),
+    position: song.currentTime,
+    at: Date.now(),
+    speed: settings.fx.speed,
+    duration: song.duration,
+    volume: settings.volume,
+    playlists: shortNames(playlists),
+    playlist: playlists.includes(last) ? shortName(last) : "",
+    eq: describeEq(settings.fx, eqBlocked()),
+  });
+}
+
+/** Does what Xenith asks for. Anything that is thrown here is shown to the user over there. */
+function obeyXenith(order: XenithOrder): void {
+  if (order.action === "seek") seek(order.value);
+  else if (order.action === "volume") {
+    setVolume(order.value);
+    bar.showVolume(order.value);
+  } else if (order.action === "eq") changeFx({ eqDb: setOfFiveBands(settings.fx.eqDb, order.value.band, order.value.db), activePreset: "" });
+  else if (order.action === "eqReset") changeFx({ ...EQ_PRESETS.Flat, activePreset: "Flat" });
+  else if (order.action === "playPlaylist") playPlaylist(order.value);
+  else {
+    command(order.action);
+    if (nothingLoaded()) throw "Nothing is loaded. Play a playlist in Armori first.";
+  }
+}
+
 // ---- Effects
+
+/** YouTube does not let us change the sound of this song. */
+const eqBlocked = () => ytm.state.fxMode === "blocked" && handoff.active !== "local";
 
 function changeFx(change: Partial<FxState>): void {
   settings.fx = clampFxState({ ...settings.fx, ...change });
@@ -165,10 +252,18 @@ function changeFx(change: Partial<FxState>): void {
 }
 
 function showFx(): void {
-  const limited = ytm.state.fxMode === "blocked";
   fxPanel.show(settings.fx);
-  fxPanel.showYtmLimit(limited);
-  bar.showFx(settings.fx, limited && handoff.active !== "local");
+  fxPanel.showYtmLimit(ytm.state.fxMode === "blocked");
+  bar.showFx(settings.fx, eqBlocked());
+  tellXenith();
+}
+
+function setVolume(volume: number): void {
+  settings.volume = volume;
+  local.setVolume(volume);
+  ytm.setVolume(volume);
+  saveSettings(settings);
+  tellXenith();
 }
 
 // ---- Screen parts
@@ -176,12 +271,7 @@ function showFx(): void {
 const bar = new PlayerBar(byId("bar"), {
   onCommand: command,
   onSeek: seek,
-  onVolume: (volume) => {
-    settings.volume = volume;
-    local.setVolume(volume);
-    ytm.setVolume(volume);
-    saveSettings(settings);
-  },
+  onVolume: setVolume,
   onShuffle: () => {
     settings.shuffle = !settings.shuffle;
     applyModes();
@@ -233,10 +323,7 @@ const view = new LocalView({
     settings.sort = sort;
     saveSettings(settings);
   },
-  onPlay: (tracks, index) => {
-    local.loadQueue(tracks, index);
-    view.queueChanged();
-  },
+  onPlay: playSongs,
   onPlayNext: (track) => {
     local.playNext(track);
     view.queueChanged();
@@ -250,6 +337,7 @@ const view = new LocalView({
   onPlaylists: (playlists, ytmSongs) => {
     bar.showPlaylists(playlists.map((playlist) => playlist.name));
     void call("save_playlists", { playlists, ytmSongs });
+    tellXenith();
   },
 });
 
@@ -276,10 +364,7 @@ const savePanel = new SavePanel(byId("save-panel"), {
     bar.showNotice(`Saved ${track.title}`);
     return {
       title: track.title,
-      play: () => {
-        local.loadQueue([track], 0);
-        view.queueChanged();
-      },
+      play: () => playSongs([track], 0, ""),
     };
   },
   onStop: (id) => void call("stop_download", { id }),
@@ -448,6 +533,15 @@ await listen<{ action: string; value: number | null }>("media-key", ({ payload: 
   if (action === "seek") seek(value ?? 0);
   else command(action as Parameters<typeof command>[0]);
 });
+await listen<XenithOrder>("xenith-do", ({ payload }) => {
+  let error: string | null = null;
+  try {
+    obeyXenith(payload);
+  } catch (problem) {
+    error = String(problem);
+  }
+  void invoke("answer_xenith", { id: payload.id, error }).catch(console.error);
+});
 await listen<DownloadStep>("download-step", (event) => savePanel.showStep(event.payload));
 await listen<string>("update-ready", (event) => bar.showUpdate(event.payload));
 // Covers the case that the YouTube page was ready before we listened.
@@ -459,5 +553,7 @@ if (library) {
   folders = library.folders;
   view.setLibrary(library);
   bar.showPlaylists(library.playlists.map((playlist) => playlist.name));
+  libraryLoaded = true;
+  tellXenith();
   if (folders.length > 0) void scan(folders); // Finds new songs. Unchanged ones are not read again.
 }

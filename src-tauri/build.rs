@@ -16,6 +16,8 @@ const COMMANDS: &[&str] = &[
     "download_song",
     "stop_download",
     "open_download_folder",
+    "tell_xenith",
+    "answer_xenith",
 ];
 
 fn main() {

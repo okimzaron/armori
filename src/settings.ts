@@ -20,6 +20,8 @@ export interface Settings {
   repeat: RepeatMode;
   shuffle: boolean;
   sort: SortKey;
+  /** Play goes on here after a restart. "" when no playlist played yet. */
+  lastPlaylist: { name: string; trackId: string };
 }
 
 const KEY = "settings";
@@ -29,10 +31,10 @@ function oneOf<T>(value: unknown, choices: readonly T[], fallback: T): T {
 }
 
 /** Turns saved text into safe settings. Damaged or old saves become defaults. */
-export function parseSettings(text: string | null): Settings {
+export function parseSettings(saved: string | null): Settings {
   let raw: Record<string, unknown> = {};
   try {
-    const parsed: unknown = JSON.parse(text ?? "{}");
+    const parsed: unknown = JSON.parse(saved ?? "{}");
     if (typeof parsed === "object" && parsed !== null) raw = parsed as Record<string, unknown>;
   } catch {
     // Not readable: start fresh.
@@ -44,6 +46,8 @@ export function parseSettings(text: string | null): Settings {
       if (eqDb.length === EQ_FREQUENCIES.length) myPresets[name] = { preampDb, eqDb };
     }
   }
+  const last = (typeof raw.lastPlaylist === "object" && raw.lastPlaylist !== null ? raw.lastPlaylist : {}) as Record<string, unknown>;
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
   return {
     fx: clampFxState(raw.fx ?? DEFAULT_FX),
     myPresets,
@@ -56,6 +60,7 @@ export function parseSettings(text: string | null): Settings {
     repeat: oneOf(raw.repeat, ["off", "all", "one"], "off"),
     shuffle: raw.shuffle === true,
     sort: oneOf(raw.sort, ["title", "artist", "album", "newest"], "title"),
+    lastPlaylist: { name: text(last.name), trackId: text(last.trackId) },
   };
 }
 

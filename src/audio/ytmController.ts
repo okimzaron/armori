@@ -52,6 +52,7 @@ export class YtmController {
       if (this.fx) this.send("fx", this.fx);
       this.showEq(this.eqOpen);
       if (this.queueSong) this.send("song", this.queueSong);
+      if (this.loading) this.waitForSong(); // right after the start of the app, the page itself takes a while
     }
     if (state.started) this.onStarted();
     this.onStateChange();

@@ -19,6 +19,8 @@
     "allow-install-update",
     "allow-download-song",
     "allow-stop-download",
-    "allow-open-download-folder"
+    "allow-open-download-folder",
+    "allow-tell-xenith",
+    "allow-answer-xenith"
   ]
 }

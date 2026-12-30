@@ -32,7 +32,8 @@ export interface LibraryState {
 interface LocalViewOptions {
   sort: SortKey;
   onSort: (sort: SortKey) => void;
-  onPlay: (tracks: LocalTrack[], index: number) => void;
+  /** The playlist is "" for songs from another list. */
+  onPlay: (tracks: LocalTrack[], index: number, playlist: string) => void;
   onPlayNext: (track: LocalTrack) => void;
   getUpNext: () => LocalTrack[];
   onPickFolders: () => void;
@@ -128,6 +129,22 @@ export class LocalView {
     return `Added to ${playlist.name}`;
   }
 
+  /** The names of the playlists with songs in them. */
+  playlistNames(): string[] {
+    return this.library.playlists.filter((playlist) => this.songsOf(playlist).length > 0).map(({ name }) => name);
+  }
+
+  /** The songs of a playlist, or none when it is gone. */
+  playlistSongs(name: string): LocalTrack[] {
+    const playlist = this.library.playlists.find((p) => p.name === name);
+    return playlist ? this.songsOf(playlist) : [];
+  }
+
+  private songsOf(playlist: Playlist): LocalTrack[] {
+    const byTrackId = new Map([...this.library.tracks, ...this.library.ytmSongs.map(ytmTrack)].map((track) => [track.id, track]));
+    return playlist.trackIds.flatMap((id) => byTrackId.get(id) ?? []);
+  }
+
   private playlistsChanged(): void {
     const used = new Set(this.library.playlists.flatMap((playlist) => playlist.trackIds));
     this.library.ytmSongs = this.library.ytmSongs.filter((song) => used.has(ytmTrack(song).id));
@@ -143,8 +160,7 @@ export class LocalView {
     } else if (this.list === UP_NEXT) {
       songs = this.options.getUpNext();
     } else {
-      const byTrackId = new Map([...this.library.tracks, ...this.library.ytmSongs.map(ytmTrack)].map((track) => [track.id, track]));
-      songs = this.list.trackIds.flatMap((id) => byTrackId.get(id) ?? []);
+      songs = this.songsOf(this.list);
     }
     this.sort.disabled = this.list !== ALL; // Playlists keep their own order.
     this.shown = searchTracks(songs, this.search.value);
@@ -220,7 +236,7 @@ export class LocalView {
       make("span", { className: "track-album" }, track.album),
       make("time", {}, track.durationMs > 0 ? formatTime(track.durationMs / 1000) : "-"),
     );
-    play.onclick = () => this.options.onPlay(this.shown, index);
+    play.onclick = () => this.options.onPlay(this.shown, index, typeof this.list === "object" ? this.list.name : "");
     const more = make("button", { className: "more", ariaLabel: `More for ${track.title}`, title: "More" }, "...");
     more.onclick = () => this.openMenu(track, more);
     const row = make("div", { className: "track" }, play, more);
