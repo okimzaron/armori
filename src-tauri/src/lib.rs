@@ -222,6 +222,11 @@ fn cover_file(app: &App, track_id: &str) -> Option<PathBuf> {
     Some(file)
 }
 
+/// Xenith starts the app with this. It then stays by the clock, without its window.
+fn in_background(args: impl IntoIterator<Item = String>) -> bool {
+    args.into_iter().any(|arg| arg == "--background")
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_window("main") {
         let _ = window.show();
@@ -289,12 +294,13 @@ fn add_tray(app: &tauri::App, icon: Image<'static>) -> tauri::Result<()> {
     Ok(())
 }
 
-fn open_window(app: &tauri::App, data_dir: &Path) -> tauri::Result<Window> {
+fn open_window(app: &tauri::App, data_dir: &Path, hidden: bool) -> tauri::Result<Window> {
     let window = WindowBuilder::new(app, "main")
         .title("Armori")
         .inner_size(FULL_SIZE.width, FULL_SIZE.height)
         .min_inner_size(FULL_MIN_SIZE.width, FULL_MIN_SIZE.height)
         .background_color(BACKGROUND)
+        .visible(!hidden)
         .build()?;
     if let Some(saved) = SavedWindow::load(&data_dir.join(FULL_FILE)) {
         let _ = saved.restore(&window);
@@ -350,7 +356,11 @@ pub fn run() {
     let test_folder = std::env::var_os("YTM_PLAYER_DATA_DIR");
     let mut builder = tauri::Builder::default();
     if test_folder.is_none() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)));
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !in_background(args) {
+                show_window(app);
+            }
+        }));
     }
     builder
         .plugin(tauri_plugin_dialog::init())
@@ -394,7 +404,8 @@ pub fn run() {
                 places: Mutex::default(),
                 data_dir: data_dir.clone(),
             });
-            let window = open_window(app, &data_dir)?;
+            let hidden = in_background(std::env::args());
+            let window = open_window(app, &data_dir, hidden)?;
             *app.state::<App>().media_keys.lock().unwrap() = MediaKeys::new(&window);
             let icon = small_icon(&window);
             window.set_icon(icon.clone())?;
