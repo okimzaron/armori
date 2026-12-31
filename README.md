@@ -19,7 +19,7 @@ It has no telemetry, and keeps everything on this computer. It goes online by it
 - **X** hides the window while the music goes on. Click the Armori icon by the clock to bring it back (Windows may keep it behind the `^`). To close the app, right-click that icon and choose **Quit**.
 - Media keys and the Windows volume pop-up work for both tabs.
 - **After a restart**, Play goes on with the last playlist you played, at its last song.
-- **With [Xenith](https://github.com/okimzaron/armori-hub) on the same PC**, you can play, pause, skip, set the volume and the EQ, and pick a playlist from there. Xenith can also start Armori hidden. The two talk only inside this computer.
+- **With [Xenith](https://github.com/okimzaron/xenith) on the same PC**, you can play, pause, skip, set the volume and the EQ, and pick a playlist from there. Xenith can also start Armori hidden. The two talk only inside this computer.
 
 ## What the effects do in each tab
 
@@ -85,6 +85,12 @@ Your library, settings and sign-in are in `%LOCALAPPDATA%\local.ytmusicplayer.de
 ## Made by others
 
 Saving songs uses [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [Node.js](https://nodejs.org). They are not part of Armori or its installer: Armori downloads them from their official pages when you save your first song.
+
+The packages inside Armori and their licenses are in [Rust-and-npm.txt](licenses/Rust-and-npm.txt). `node tools\make_notices.mjs` writes that file again after a change to the packages.
+
+## License
+
+[MIT](LICENSE)
 
 ## Testing
 
